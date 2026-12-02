@@ -6,6 +6,7 @@ Supports VLESS (Reality/TLS/WS/gRPC), VMess, Trojan, Shadowsocks, and Subscripti
 
 import os
 import sys
+import re
 import json
 import time
 import socket
@@ -39,7 +40,29 @@ ENV_SCRIPT_FILE = os.path.join(XHM_DATA_DIR, "proxy_env.sh")
 SAVED_SYSTEM_PROXY_FILE = os.path.join(XHM_DATA_DIR, "saved_system_proxy.json")
 INSTALL_META_FILE = os.path.join(XHM_DATA_DIR, "install_meta.json")
 UPDATE_CACHE_FILE = os.path.join(XHM_DATA_DIR, "update_cache.json")
+DNS_HOSTS_FILE = os.path.join(XHM_DATA_DIR, "dns_hosts.json")
 DEFAULT_REPO_URL = "https://github.com/Man30ur/xhm.git"
+
+DEFAULT_DNS_HOSTS_PRESETS = [
+    {
+        "domain": "gemini.google.com",
+        "target": "www.google.com",
+        "enabled": True,
+        "note": "Gemini Web UI (via healthy Google frontend)",
+    },
+    {
+        "domain": "gemini.gstatic.com",
+        "target": "www.gstatic.com",
+        "enabled": True,
+        "note": "Gemini static assets",
+    },
+    {
+        "domain": "bard.google.com",
+        "target": "www.google.com",
+        "enabled": True,
+        "note": "Gemini legacy redirect",
+    },
+]
 
 RUNTIME_DIR = "/tmp/xhm"
 STATE_FILE = os.path.join(RUNTIME_DIR, "state.json")
@@ -208,6 +231,8 @@ def _write_proxy_env_script(enable: bool, socks_port: int, http_port: int):
     if enable:
         env_content = f"""# Managed by XHM — safe to re-source anytime (bash / zsh / POSIX sh).
 # Applies proxy env only while the local XHM port is actually listening.
+# When TUN is the default route, leave HTTP(S)_PROXY unset — forcing apps
+# through 10851 double-hops onto the SSH tunnel and breaks Antigravity LS.
 _XHM_SOCKS_PORT={int(socks_port)}
 _XHM_HTTP_PORT={int(http_port)}
 
@@ -227,6 +252,15 @@ _xhm_port_open() {{
   return 1
 }}
 
+_xhm_tun_default() {{
+  local _dev
+  _dev="$(ip route get 1.1.1.1 2>/dev/null | awk '{{for (i=1;i<=NF;i++) if ($i=="dev") {{print $(i+1); exit}}}}')"
+  case "$_dev" in
+    xhm-tun|xray-tun|tun*|wg*|proton*|nord*) return 0 ;;
+  esac
+  return 1
+}}
+
 _xhm_clear_xhm_proxy() {{
   local _var _val
   for _var in http_proxy https_proxy all_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY; do
@@ -237,7 +271,11 @@ _xhm_clear_xhm_proxy() {{
   done
 }}
 
-if _xhm_port_open "$_XHM_HTTP_PORT" || _xhm_port_open "$_XHM_SOCKS_PORT"; then
+if _xhm_tun_default; then
+  _xhm_clear_xhm_proxy
+  export no_proxy="{STANDARD_NO_PROXY}"
+  export NO_PROXY="{STANDARD_NO_PROXY}"
+elif _xhm_port_open "$_XHM_HTTP_PORT" || _xhm_port_open "$_XHM_SOCKS_PORT"; then
   export http_proxy="http://127.0.0.1:${{_XHM_HTTP_PORT}}"
   export https_proxy="http://127.0.0.1:${{_XHM_HTTP_PORT}}"
   export HTTP_PROXY="$http_proxy"
@@ -251,7 +289,7 @@ else
   export no_proxy="{STANDARD_NO_PROXY}"
   export NO_PROXY="{STANDARD_NO_PROXY}"
 fi
-unset -f _xhm_port_open _xhm_clear_xhm_proxy 2>/dev/null || true
+unset -f _xhm_port_open _xhm_tun_default _xhm_clear_xhm_proxy 2>/dev/null || true
 unset _XHM_SOCKS_PORT _XHM_HTTP_PORT
 """
     else:
@@ -833,18 +871,30 @@ def _resolve_server_cidrs(host: str) -> List[str]:
 
 
 def _has_ipv6_enabled() -> bool:
-    """Return True if kernel IPv6 stack is enabled on the host."""
+    """Return True if kernel IPv6 stack is enabled and has an active IPv6 default route."""
     try:
         with open("/proc/sys/net/ipv6/conf/all/disable_ipv6", "r", encoding="utf-8") as f:
-            return f.read().strip() == "0"
+            if f.read().strip() != "0":
+                return False
     except OSError:
+        return False
+    try:
+        res = subprocess.run(
+            ["ip", "-6", "route", "show", "default"],
+            capture_output=True,
+            text=True,
+            timeout=1,
+        )
+        return bool((res.stdout or "").strip())
+    except Exception:
         return False
 
 
 def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None) -> dict:
     """Build self-contained sing-box TUN config routing system traffic via active XHM core."""
     _, phys_iface = get_physical_interface()
-    ipv6_enabled = _has_ipv6_enabled()
+    is_ssh = str((active_node or {}).get("type") or "").lower() == "ssh"
+    ipv6_enabled = False if is_ssh else _has_ipv6_enabled()
     exclude_cidrs = [
         "127.0.0.0/8",
         "10.0.0.0/8",
@@ -865,20 +915,34 @@ def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None
 
     tun_addrs = ["172.19.0.1/30", "fdfe:dcba:9876::1/126"] if ipv6_enabled else ["172.19.0.1/30"]
 
+    remote_dns = (
+        {
+            # SSH -D tunnels recycle idle HTTP/2 streams (connIdle: 60), causing
+            # ClientConn.Close stalls on DoH; TCP DNS over SOCKS avoids h2 stalls.
+            "type": "tcp",
+            "tag": "dns-remote",
+            "server": "8.8.8.8",
+            "detour": "xhm-socks",
+        }
+        if is_ssh
+        else {
+            # DoH via SOCKS: plain DNS/53 through the local SOCKS core often hangs
+            # under TUN and leaves systemd-resolved with a dead 172.19.0.2 stub.
+            "type": "https",
+            "tag": "dns-remote",
+            "server": "8.8.8.8",
+            "detour": "xhm-socks",
+        }
+    )
+
     return {
         "log": {"level": "warn"},
         "dns": {
             "servers": [
+                remote_dns,
                 {
-                    # DoH via SOCKS: plain DNS/53 through the local SOCKS core often hangs
-                    # under TUN and leaves systemd-resolved with a dead 172.19.0.2 stub.
-                    "type": "https",
-                    "tag": "dns-remote",
-                    "server": "8.8.8.8",
-                    "detour": "xhm-socks",
-                },
-                {
-                    "type": "udp",
+                    # Direct TCP/53 remains reliable even when ISPs drop UDP/53.
+                    "type": "tcp",
                     "tag": "dns-direct",
                     "server": "1.1.1.1",
                     "detour": "direct",
@@ -890,7 +954,7 @@ def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None
                     "server": "dns-direct",
                 },
             ],
-            "strategy": "prefer_ipv4",
+            "strategy": "prefer_ipv4" if ipv6_enabled else "ipv4_only",
             "final": "dns-remote",
         },
         "inbounds": [
@@ -1137,7 +1201,11 @@ def set_tun_mode_detailed(enable: bool, manager=None) -> Tuple[bool, str]:
         # sing-box itself publishes 172.19.0.2 to resolved — wait, don't resolvectl-write (polkit).
         _wait_for_tun_dns(timeout=4.0)
 
-        if not verify_tun_live(timeout=4.5):
+        tun_ok = verify_tun_live(timeout=5.5)
+        if not tun_ok:
+            time.sleep(1.0)
+            tun_ok = verify_tun_live(timeout=5.5)
+        if not tun_ok:
             _stop_xhm_tun()
             if not verify_http_proxy_live(http_port, timeout=3.0):
                 return False, (
@@ -1922,10 +1990,18 @@ class CustomConfigStore:
             return added
 
     @classmethod
+    def _subscription_excluded_ids(cls, url: str) -> set:
+        for s in cls.load_subscriptions():
+            if s.get("url") == url:
+                return {str(x) for x in (s.get("excluded_ids") or []) if x}
+        return set()
+
+    @classmethod
     def _sync_subscription_nodes(cls, url: str, name: str, fresh_nodes: List[Dict]) -> Tuple[int, int]:
         """Replace a subscription's nodes cleanly while preserving custom nodes & ping caches."""
         with _store_lock:
             existing = cls.load_nodes()
+            excluded = cls._subscription_excluded_ids(url)
             old_pings = {}
             kept = []
             for n in existing:
@@ -1941,6 +2017,8 @@ class CustomConfigStore:
             new_count = 0
             for n in fresh_nodes:
                 nid = n.get("id") or get_node_identity(n)
+                if nid in excluded:
+                    continue
                 n["id"] = nid
                 n["profile_id"] = "subscription"
                 n["profile"] = name
@@ -1959,18 +2037,70 @@ class CustomConfigStore:
 
     @classmethod
     def delete_node(cls, server: str, port: int, ptype: str, node_id: str = "") -> bool:
-        """Delete a node by unique ID, falling back to (server, port, type)."""
+        """Delete a node by unique ID, falling back to (server, port, type).
+
+        Subscription-sourced nodes are also tombstoned via excluded_ids so future
+        subscription syncs will not restore them.
+        """
         with _store_lock:
             nodes = cls.load_nodes()
-            initial_len = len(nodes)
-            if node_id:
-                nodes = [n for n in nodes if (n.get("id") or get_node_identity(n)) != node_id]
-            else:
-                nodes = [n for n in nodes if not (n.get("server") == server and int(n.get("port", 0)) == int(port) and n.get("type", "").lower() == ptype.lower())]
-            if len(nodes) < initial_len:
-                cls.save_nodes(nodes)
+            removed = []
+            kept = []
+            for n in nodes:
+                nid = n.get("id") or get_node_identity(n)
+                if node_id:
+                    match = nid == node_id
+                else:
+                    try:
+                        nport = int(n.get("port", 0))
+                    except (ValueError, TypeError):
+                        nport = 0
+                    match = (
+                        n.get("server") == server
+                        and nport == int(port)
+                        and str(n.get("type", "")).lower() == ptype.lower()
+                    )
+                if match:
+                    removed.append(n)
+                else:
+                    kept.append(n)
+
+            if not removed:
+                return False
+
+            cls.save_nodes(kept)
+
+            subs = cls.load_subscriptions()
+            if not subs:
                 return True
-            return False
+
+            subs_changed = False
+            for n in removed:
+                if _infer_is_custom_node(n, subs):
+                    continue
+                nid = n.get("id") or get_node_identity(n)
+                sub_url = str(n.get("subscription_url") or "")
+                profile = str(n.get("profile") or "")
+                for s in subs:
+                    url = str(s.get("url") or "")
+                    name = str(s.get("name") or "")
+                    belongs = (sub_url and url == sub_url) or (not sub_url and profile and name == profile)
+                    if not belongs:
+                        continue
+                    excluded = [str(x) for x in (s.get("excluded_ids") or []) if x]
+                    if nid and nid not in excluded:
+                        excluded.append(nid)
+                        s["excluded_ids"] = excluded
+                    try:
+                        s["count"] = max(0, int(s.get("count") or 0) - 1)
+                    except (ValueError, TypeError):
+                        s["count"] = 0
+                    subs_changed = True
+                    break
+
+            if subs_changed:
+                cls.save_subscriptions(subs)
+            return True
 
     @classmethod
     def clear_all_nodes(cls) -> bool:
@@ -2025,13 +2155,21 @@ class CustomConfigStore:
         with _store_lock:
             total_synced, new_count = cls._sync_subscription_nodes(url, name, nodes)
             subs = cls.load_subscriptions()
+            existing_excluded = []
+            for s in subs:
+                if s.get("url") == url:
+                    existing_excluded = [str(x) for x in (s.get("excluded_ids") or []) if x]
+                    break
             subs = [s for s in subs if s.get("url") != url]
-            subs.append({
+            entry = {
                 "url": url,
                 "name": name,
                 "count": total_synced,
                 "updated_at": time.strftime("%Y-%m-%d %H:%M"),
-            })
+            }
+            if existing_excluded:
+                entry["excluded_ids"] = existing_excluded
+            subs.append(entry)
             cls.save_subscriptions(subs)
         return total_synced, f"Successfully imported {total_synced} nodes ({new_count} new)."
 
@@ -2524,7 +2662,139 @@ def singbox_to_xray_outbound(sb: dict) -> dict:
     return outbound
 
 
-def build_singbox_run_config(node_raw: dict, proxy_port: int, api_port: int, allow_lan: bool = False) -> dict:
+_DNS_HOST_LABEL_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+
+
+def _strip_host_input(raw: str) -> str:
+    val = str(raw or "").strip()
+    if not val:
+        return ""
+    if "://" in val:
+        parsed = urllib.parse.urlparse(val)
+        val = parsed.hostname or val
+    else:
+        val = val.split("/", 1)[0]
+        if val.startswith("[") and "]" in val:
+            val = val[1:val.index("]")]
+        elif val.count(":") == 1:
+            host_part, port_part = val.rsplit(":", 1)
+            if port_part.isdigit():
+                val = host_part
+    return val.strip().rstrip(".").lower()
+
+
+def _is_ip_literal(val: str) -> bool:
+    try:
+        ipaddress.ip_address(str(val or "").strip())
+        return True
+    except ValueError:
+        return False
+
+
+def _normalize_dns_host_domain(raw: str) -> str:
+    dom = _strip_host_input(raw)
+    if not dom or len(dom) > 253 or "." not in dom or not _DNS_HOST_LABEL_RE.match(dom):
+        raise ValueError(f"Invalid domain name: {raw!r}")
+    return dom
+
+
+def _normalize_dns_host_target(raw: str) -> str:
+    cleaned = str(raw or "").strip()
+    if cleaned.startswith("[") and cleaned.endswith("]"):
+        cleaned = cleaned[1:-1].strip()
+    if _is_ip_literal(cleaned):
+        return str(ipaddress.ip_address(cleaned))
+    tgt = _strip_host_input(raw)
+    if not tgt or len(tgt) > 253 or "." not in tgt or not _DNS_HOST_LABEL_RE.match(tgt):
+        raise ValueError(f"Invalid target IP or domain: {raw!r}")
+    return tgt
+
+
+def normalize_dns_hosts_config(raw_cfg: Optional[dict]) -> dict:
+    """Validate and normalize DNS host override configuration."""
+    cfg = raw_cfg if isinstance(raw_cfg, dict) else {}
+    enabled = bool(cfg.get("enabled", False))
+    raw_entries = cfg.get("entries")
+    if raw_entries is None:
+        raw_entries = [dict(item) for item in DEFAULT_DNS_HOSTS_PRESETS]
+    elif not isinstance(raw_entries, list):
+        raise ValueError("'entries' must be a list")
+
+    normalized_entries: List[dict] = []
+    seen_domains: Dict[str, int] = {}
+    for item in raw_entries:
+        if not isinstance(item, dict):
+            raise ValueError("Each DNS host entry must be an object")
+        raw_dom = str(item.get("domain") or "").strip()
+        raw_tgt = str(item.get("target") or "").strip()
+        if not raw_dom and not raw_tgt:
+            continue
+        if not raw_dom or not raw_tgt:
+            raise ValueError("Both domain and target are required for each rule")
+        dom = _normalize_dns_host_domain(raw_dom)
+        tgt = _normalize_dns_host_target(raw_tgt)
+        if dom == tgt:
+            raise ValueError(f"Domain and target cannot be identical ({dom})")
+        entry = {
+            "domain": dom,
+            "target": tgt,
+            "enabled": bool(item.get("enabled", True)),
+            "note": str(item.get("note") or "").strip()[:120],
+        }
+        if dom in seen_domains:
+            normalized_entries[seen_domains[dom]] = entry
+        else:
+            seen_domains[dom] = len(normalized_entries)
+            normalized_entries.append(entry)
+
+    return {"enabled": enabled, "entries": normalized_entries}
+
+
+def load_dns_hosts_config() -> dict:
+    """Load persisted DNS host overrides, or return defaults with feature disabled."""
+    if os.path.exists(DNS_HOSTS_FILE):
+        try:
+            with open(DNS_HOSTS_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            return normalize_dns_hosts_config(raw)
+        except Exception:
+            pass
+    return {"enabled": False, "entries": [dict(item) for item in DEFAULT_DNS_HOSTS_PRESETS]}
+
+
+def save_dns_hosts_config(raw_cfg: dict) -> dict:
+    """Validate and atomically persist DNS host overrides."""
+    current = load_dns_hosts_config()
+    merged = {
+        "enabled": bool(raw_cfg.get("enabled", current.get("enabled", False))),
+        "entries": raw_cfg["entries"] if "entries" in raw_cfg else current.get("entries", []),
+    }
+    normalized = normalize_dns_hosts_config(merged)
+    _atomic_write_json(DNS_HOSTS_FILE, normalized)
+    return normalized
+
+
+def get_active_dns_hosts_map() -> Dict[str, str]:
+    """Return active domain -> target map when DNS host overrides are enabled."""
+    cfg = load_dns_hosts_config()
+    if not cfg.get("enabled"):
+        return {}
+    return {
+        entry["domain"]: entry["target"]
+        for entry in cfg.get("entries", [])
+        if entry.get("enabled", True) and entry.get("domain") and entry.get("target")
+    }
+
+
+def build_singbox_run_config(
+    node_raw: dict,
+    proxy_port: int,
+    api_port: int,
+    allow_lan: bool = False,
+    dns_hosts: Optional[Dict[str, str]] = None,
+) -> dict:
     """Build complete runnable sing-box config for Sing-box core with DNS and internal network bypass."""
     listen_addr = "0.0.0.0" if allow_lan else "127.0.0.1"
     tag = node_raw.get("tag") or "proxy"
@@ -2559,29 +2829,37 @@ def build_singbox_run_config(node_raw: dict, proxy_port: int, api_port: int, all
     if phys_iface:
         direct_ob["bind_interface"] = phys_iface
 
+    active_hosts = get_active_dns_hosts_map() if dns_hosts is None else dict(dns_hosts)
+    ip_predefined = {d: t for d, t in active_hosts.items() if _is_ip_literal(t)}
+    dns_servers = []
+    dns_rules = []
+    if ip_predefined:
+        dns_servers.append({"type": "hosts", "tag": "dns-hosts", "predefined": ip_predefined})
+        dns_rules.append({"domain": list(ip_predefined.keys()), "server": "dns-hosts"})
+    dns_servers.extend([
+        {
+            "type": "https",
+            "tag": "dns-remote",
+            "server": "8.8.8.8",
+            "detour": tag,
+        },
+        {
+            "type": "udp",
+            "tag": "dns-direct",
+            "server": "1.1.1.1",
+            "detour": "direct",
+        },
+    ])
+    dns_rules.append({
+        "domain_suffix": [".ir", "localhost", ".local", "local"],
+        "server": "dns-direct",
+    })
+
     return {
         "log": {"level": "warn"},
         "dns": {
-            "servers": [
-                {
-                    "type": "https",
-                    "tag": "dns-remote",
-                    "server": "8.8.8.8",
-                    "detour": tag,
-                },
-                {
-                    "type": "udp",
-                    "tag": "dns-direct",
-                    "server": "1.1.1.1",
-                    "detour": "direct",
-                },
-            ],
-            "rules": [
-                {
-                    "domain_suffix": [".ir", "localhost", ".local", "local"],
-                    "server": "dns-direct",
-                },
-            ],
+            "servers": dns_servers,
+            "rules": dns_rules,
             "strategy": "prefer_ipv4",
             "final": "dns-remote",
         },
@@ -2624,12 +2902,20 @@ def build_singbox_run_config(node_raw: dict, proxy_port: int, api_port: int, all
     }
 
 
-def build_xray_config(outbound: dict, proxy_port: int, api_port: int, allow_lan: bool = False, domain_strategy: str = "IPIfNonMatch") -> dict:
+def build_xray_config(
+    outbound: dict,
+    proxy_port: int,
+    api_port: int,
+    allow_lan: bool = False,
+    domain_strategy: str = "IPIfNonMatch",
+    dns_hosts: Optional[Dict[str, str]] = None,
+) -> dict:
     """Build complete runnable Xray config with stats API, leak-free DNS, and internal network bypass."""
     listen_addr = "0.0.0.0" if allow_lan else "127.0.0.1"
     is_ssh = outbound.get("tag") == "ssh-tunnel"
     strategy = "AsIs" if is_ssh else domain_strategy
     _, phys_iface = get_physical_interface()
+    active_hosts = get_active_dns_hosts_map() if dns_hosts is None else dict(dns_hosts)
 
     outbound_copy = dict(outbound)
     if phys_iface and not is_ssh:
@@ -2639,6 +2925,11 @@ def build_xray_config(outbound: dict, proxy_port: int, api_port: int, allow_lan:
             sockopt["interface"] = phys_iface
         stream_settings["sockopt"] = sockopt
         outbound_copy["streamSettings"] = stream_settings
+    if active_hosts and not outbound_copy.get("targetStrategy"):
+        # DNS host overrides need Xray to resolve domains locally via `dns.hosts`
+        # before dialing the outbound. Plain SSH tunnels keep AsIs so the exit
+        # node resolves domains directly without Xray DoH context-deadline stalls.
+        outbound_copy["targetStrategy"] = "UseIPv4"
 
     direct_ob = {"tag": "direct", "protocol": "freedom"}
     direct_local_ob = {"tag": "direct-local", "protocol": "freedom"}
@@ -2685,12 +2976,14 @@ def build_xray_config(outbound: dict, proxy_port: int, api_port: int, allow_lan:
             "services": ["StatsService"],
         },
         "stats": {},
+        # Generous handshake timeout (30s) so high-latency SSH tunnels and congested
+        # networks don't abort TLS handshakes to heavy services like Gemini/Google.
         # Short idle timeouts recycle sockets so LAN phones cannot pile hundreds of
         # half-open channels into a single SSH -D tunnel until the aux process dies.
         "policy": {
             "levels": {
                 "0": {
-                    "handshake": 8 if (is_ssh or allow_lan) else 4,
+                    "handshake": 30 if (is_ssh or allow_lan) else 15,
                     "connIdle": 60 if (is_ssh or allow_lan) else 300,
                     "uplinkOnly": 2,
                     "downlinkOnly": 5,
@@ -2702,14 +2995,18 @@ def build_xray_config(outbound: dict, proxy_port: int, api_port: int, allow_lan:
                 "statsInboundDownlink": True,
             }
         },
+        # Local ISP DNS poisons filtered domains (10.10.34.x), so it must never be
+        # used as a fallback; plain UDP DNS cannot traverse an SSH -D tunnel.
         "dns": {
+            **({"hosts": active_hosts} if active_hosts else {}),
             "servers": [
                 {
                     "address": "localhost",
                     "domains": ["domain:.ir", "localhost"],
+                    "skipFallback": True,
                 },
                 "https://1.1.1.1/dns-query",
-                "8.8.8.8",
+                "https://8.8.8.8/dns-query",
             ]
         },
         "inbounds": [
@@ -3642,16 +3939,17 @@ class ProxyManager:
                 return
             now = time.time()
             lan_busy = bool(self.allow_lan)
-            interval = PATH_HEALTH_INTERVAL_LAN_SEC if lan_busy else PATH_HEALTH_INTERVAL_SEC
-            fail_threshold = PATH_HEALTH_FAIL_THRESHOLD_LAN if lan_busy else PATH_HEALTH_FAIL_THRESHOLD
+            shared_busy = lan_busy or is_tun_active()
+            interval = PATH_HEALTH_INTERVAL_LAN_SEC if shared_busy else PATH_HEALTH_INTERVAL_SEC
+            fail_threshold = PATH_HEALTH_FAIL_THRESHOLD_LAN if shared_busy else PATH_HEALTH_FAIL_THRESHOLD
             if (now - self._last_path_check) < interval:
                 return
             self._last_path_check = now
             http_port = int(self.proxy_port) + 1
             node = self._hydrate_node(dict(self.active_node)) if self.active_node else None
             tag = (node or {}).get("tag", "Proxy")
-            # Under LAN load, SSH channels stall; probing longer avoids false reconnects.
-            probe_timeout = 6.0 if lan_busy else 3.0
+            # Under LAN or system-wide TUN load, SSH channels stall; probing longer avoids false reconnects.
+            probe_timeout = 6.0 if shared_busy else 3.0
 
         ok = verify_http_proxy_live(http_port, timeout=probe_timeout)
 
@@ -3673,12 +3971,12 @@ class ProxyManager:
             self._append_log(
                 f"Proxy path health check failed for {tag} "
                 f"(streak={self._path_fail_streak}/{fail_threshold}"
-                f"{', lan' if lan_busy else ''})"
+                f"{', shared' if shared_busy else ''})"
             )
             if self._path_fail_streak < fail_threshold or not node:
                 return
-            # If the SSH aux PID is still alive under LAN load, congestion ≠ dead tunnel.
-            # Killing + reconnecting drops every device (and can trip Concurrent users: 1).
+            # If the SSH aux PID is still alive under LAN/TUN load, congestion ≠ dead tunnel.
+            # Killing + reconnecting drops every connection (and can trip Concurrent users: 1).
             aux_alive = (
                 (self.aux_proc is not None and self.aux_proc.poll() is None)
                 or (self._adopted_aux_pid and self._is_pid_alive(self._adopted_aux_pid))
@@ -3687,10 +3985,11 @@ class ProxyManager:
                 (self.proc is not None and self.proc.poll() is None)
                 or (self._adopted_pid and self._is_pid_alive(self._adopted_pid))
             )
-            if lan_busy and aux_alive and core_alive:
-                self.status_msg = f"⚠️ Connected to {tag} (High LAN load — probe slow)"
+            if shared_busy and aux_alive and core_alive:
+                mode_label = "High LAN load" if lan_busy else "High TUN load"
+                self.status_msg = f"⚠️ Connected to {tag} ({mode_label} — probe slow)"
                 self._append_log(
-                    f"Skipping path-health reconnect for {tag}: cores still alive under LAN load "
+                    f"Skipping path-health reconnect for {tag}: cores still alive under {mode_label.lower()} "
                     f"(streak={self._path_fail_streak})"
                 )
                 # Decay streak so we keep warning without flapping a full restart.
@@ -3725,6 +4024,8 @@ class ProxyManager:
             node_type != "ssh" and not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK))
         )
 
+        active_hosts = get_active_dns_hosts_map()
+
         if node_type == "ssh":
             ssh_host = node.get("server", "")
             ssh_pass = raw_node.get("password", "")
@@ -3745,13 +4046,17 @@ class ProxyManager:
                 "tag": "ssh-tunnel",
                 "settings": {"servers": [{"address": "127.0.0.1", "port": internal_socks_port}]},
             }
-            config_dict = build_xray_config(xray_ob, self.proxy_port, self.api_port, allow_lan=self.allow_lan)
+            config_dict = build_xray_config(
+                xray_ob, self.proxy_port, self.api_port, allow_lan=self.allow_lan, dns_hosts=active_hosts
+            )
             return True, config_dict, ""
 
         if use_singbox:
             if not (os.path.exists(SING_BOX_BIN) and os.access(SING_BOX_BIN, os.X_OK)):
                 return False, None, f"❌ sing-box binary not found at {SING_BOX_BIN}"
-            singbox_cfg = build_singbox_run_config(raw_node, self.proxy_port, self.api_port, allow_lan=self.allow_lan)
+            singbox_cfg = build_singbox_run_config(
+                raw_node, self.proxy_port, self.api_port, allow_lan=self.allow_lan, dns_hosts=active_hosts
+            )
             os.makedirs(RUNTIME_DIR, exist_ok=True)
             fd, tmp_cfg = tempfile.mkstemp(dir=RUNTIME_DIR, prefix=".xhm_check_", suffix=".json")
             try:
@@ -3772,7 +4077,9 @@ class ProxyManager:
         if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
             return False, None, f"❌ Xray binary not found at {XRAY_BIN}"
         xray_ob = singbox_to_xray_outbound(raw_node)
-        config_dict = build_xray_config(xray_ob, self.proxy_port, self.api_port, allow_lan=self.allow_lan)
+        config_dict = build_xray_config(
+            xray_ob, self.proxy_port, self.api_port, allow_lan=self.allow_lan, dns_hosts=active_hosts
+        )
         os.makedirs(RUNTIME_DIR, exist_ok=True)
         fd, tmp_cfg = tempfile.mkstemp(dir=RUNTIME_DIR, prefix=".xhm_check_", suffix=".json")
         try:
@@ -3998,7 +4305,7 @@ class ProxyManager:
                 tun_suffix = ""
                 if was_tun_active:
                     ok_tun, tun_msg = set_tun_mode_detailed(True, manager=self)
-                    self.tun_armed = False
+                    self.tun_armed = not ok_tun
                     tun_suffix = " + TUN" if ok_tun else f" (TUN skipped: {tun_msg})"
                 if is_live:
                     self.status_msg = f"🟢 Connected to {node.get('tag', 'Proxy')} (Verified Live{tun_suffix})"

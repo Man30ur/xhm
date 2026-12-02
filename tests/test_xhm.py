@@ -51,6 +51,7 @@ _ORIG_PATHS = {
     "SAVED_SYSTEM_PROXY_FILE": xhm_core.SAVED_SYSTEM_PROXY_FILE,
     "INSTALL_META_FILE": xhm_core.INSTALL_META_FILE,
     "UPDATE_CACHE_FILE": xhm_core.UPDATE_CACHE_FILE,
+    "DNS_HOSTS_FILE": xhm_core.DNS_HOSTS_FILE,
     "RUNTIME_DIR": xhm_core.RUNTIME_DIR,
     "STATE_FILE": xhm_core.STATE_FILE,
     "RUN_CONFIG_FILE": xhm_core.RUN_CONFIG_FILE,
@@ -78,6 +79,7 @@ def _apply_temp_paths(base_dir: str):
     xhm_core.SAVED_SYSTEM_PROXY_FILE = os.path.join(data_dir, "saved_system_proxy.json")
     xhm_core.INSTALL_META_FILE = os.path.join(data_dir, "install_meta.json")
     xhm_core.UPDATE_CACHE_FILE = os.path.join(data_dir, "update_cache.json")
+    xhm_core.DNS_HOSTS_FILE = os.path.join(data_dir, "dns_hosts.json")
 
     xhm_core.RUNTIME_DIR = runtime_dir
     xhm_core.STATE_FILE = os.path.join(runtime_dir, "state.json")
@@ -520,6 +522,46 @@ class TestSubscriptionsAndStore(_IsolatedXhmTestCase):
         final_tags = [n["tag"] for n in xhm_core.load_all_nodes()]
         self.assertEqual(final_tags, ["S2A"])
 
+    def test_delete_subscription_node_stays_gone_after_update(self):
+        sub_url = "https://sub-delete.example.com/feed"
+        n_a = "vless://aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa@da.example.com:443?security=none#DelA"
+        n_b = "vless://bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb@db.example.com:443?security=none#DelB"
+
+        with mock.patch(
+            "xhm_core.urllib.request.urlopen",
+            return_value=_DummyHTTPResponse((n_a + "\n" + n_b).encode()),
+        ):
+            cnt, _ = xhm_core.CustomConfigStore.add_subscription(sub_url, name="DelSub")
+        self.assertEqual(cnt, 2)
+
+        nodes = xhm_core.load_all_nodes()
+        target = next(n for n in nodes if n["tag"] == "DelA")
+        self.assertFalse(target["is_custom"])
+        self.assertTrue(
+            xhm_core.CustomConfigStore.delete_node(
+                target["server"], int(target["port"]), target["type"], node_id=target["id"]
+            )
+        )
+
+        after_delete = {n["tag"] for n in xhm_core.load_all_nodes()}
+        self.assertEqual(after_delete, {"DelB"})
+
+        subs = xhm_core.CustomConfigStore.load_subscriptions()
+        self.assertEqual(len(subs), 1)
+        self.assertIn(target["id"], subs[0].get("excluded_ids") or [])
+        self.assertEqual(subs[0].get("count"), 1)
+
+        with mock.patch(
+            "xhm_core.urllib.request.urlopen",
+            return_value=_DummyHTTPResponse((n_a + "\n" + n_b).encode()),
+        ):
+            synced, _ = xhm_core.CustomConfigStore.update_all_subscriptions()
+
+        self.assertEqual(synced, 1)
+        after_update = {n["tag"] for n in xhm_core.load_all_nodes()}
+        self.assertEqual(after_update, {"DelB"})
+        self.assertEqual(xhm_core.CustomConfigStore.load_subscriptions()[0].get("count"), 1)
+
 
 class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
     def test_singbox_to_xray_non_tls_port_443_and_transports(self):
@@ -595,6 +637,8 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
             ssh_cfg = xhm_core.build_xray_config(ssh_ob, proxy_port=39850, api_port=39852, allow_lan=True)
             self.assertEqual(ssh_cfg["policy"]["levels"]["0"]["connIdle"], 60)
             self.assertEqual(ssh_cfg["inbounds"][0]["listen"], "0.0.0.0")
+            self.assertEqual(ssh_cfg["routing"]["domainStrategy"], "AsIs")
+            self.assertIsNone(ssh_cfg["outbounds"][0].get("targetStrategy"))
             if os.path.exists(xhm_core.XRAY_BIN):
                 ssh_path = os.path.join(self._tmpdir.name, "xray_ssh_lan.json")
                 with open(ssh_path, "w", encoding="utf-8") as f:
@@ -653,6 +697,79 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
             with mock.patch("xhm_core._has_ipv6_enabled", return_value=False):
                 tun_v4 = xhm_core.build_singbox_tun_config(39850)
                 self.assertEqual(tun_v4["inbounds"][0]["address"], ["172.19.0.1/30"])
+                self.assertEqual(tun_v4["dns"]["strategy"], "ipv4_only")
+                self.assertEqual(tun_v4["dns"]["servers"][1]["type"], "tcp")
+
+            with mock.patch("xhm_core._has_ipv6_enabled", return_value=True):
+                tun_ssh = xhm_core.build_singbox_tun_config(39850, active_node={"type": "ssh", "server": "ssh.example.com"})
+                self.assertEqual(tun_ssh["inbounds"][0]["address"], ["172.19.0.1/30"])
+                self.assertEqual(tun_ssh["dns"]["strategy"], "ipv4_only")
+                self.assertEqual(tun_ssh["dns"]["servers"][0]["type"], "tcp")
+                self.assertEqual(tun_ssh["dns"]["servers"][1]["type"], "tcp")
+                if os.path.exists(xhm_core.SING_BOX_BIN):
+                    p_ssh = os.path.join(self._tmpdir.name, "tun_ssh.json")
+                    with open(p_ssh, "w", encoding="utf-8") as f:
+                        json.dump(tun_ssh, f)
+                    res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", p_ssh], capture_output=True, text=True, timeout=10)
+                    self.assertEqual(res.returncode, 0, f"sing-box check tun_ssh failed: {res.stdout}\n{res.stderr}")
+
+    def test_dns_hosts_config_and_core_builders(self):
+        default_cfg = xhm_core.load_dns_hosts_config()
+        self.assertFalse(default_cfg["enabled"])
+        self.assertGreaterEqual(len(default_cfg["entries"]), 3)
+        self.assertEqual(xhm_core.get_active_dns_hosts_map(), {})
+
+        saved = xhm_core.save_dns_hosts_config({
+            "enabled": True,
+            "entries": [
+                {"domain": "https://Gemini.Google.com/app", "target": "www.google.com", "enabled": True},
+                {"domain": "api.example.com", "target": "142.251.150.119", "enabled": True},
+                {"domain": "disabled.example.com", "target": "1.1.1.1", "enabled": False},
+            ],
+        })
+        self.assertTrue(saved["enabled"])
+        self.assertEqual(saved["entries"][0]["domain"], "gemini.google.com")
+        active_map = xhm_core.get_active_dns_hosts_map()
+        self.assertEqual(active_map, {
+            "gemini.google.com": "www.google.com",
+            "api.example.com": "142.251.150.119",
+        })
+
+        with self.assertRaises(ValueError):
+            xhm_core.save_dns_hosts_config({
+                "enabled": True,
+                "entries": [{"domain": "same.example.com", "target": "same.example.com", "enabled": True}],
+            })
+        with self.assertRaises(ValueError):
+            xhm_core.save_dns_hosts_config({
+                "enabled": True,
+                "entries": [{"domain": "bad host!", "target": "1.1.1.1", "enabled": True}],
+            })
+
+        vless_raw = xhm_core.parse_proxy_link(
+            "vless://11111111-1111-1111-1111-111111111111@vless.example.com:443?security=tls&sni=vless.example.com#V"
+        )
+        xray_ob = xhm_core.singbox_to_xray_outbound(vless_raw)
+        xray_cfg = xhm_core.build_xray_config(xray_ob, proxy_port=39850, api_port=39852)
+        self.assertEqual(xray_cfg["dns"].get("hosts"), active_map)
+        self.assertEqual(xray_cfg["outbounds"][0].get("targetStrategy"), "UseIPv4")
+        if os.path.exists(xhm_core.XRAY_BIN):
+            cfg_path = os.path.join(self._tmpdir.name, "xray_hosts.json")
+            with open(cfg_path, "w", encoding="utf-8") as f:
+                json.dump(xray_cfg, f)
+            res = subprocess.run([xhm_core.XRAY_BIN, "run", "-test", "-c", cfg_path], capture_output=True, text=True, timeout=10)
+            self.assertEqual(res.returncode, 0, f"xray -test failed: {res.stdout}\n{res.stderr}")
+
+        hy2_raw = xhm_core.parse_proxy_link("hy2://pass@hy.example.com:443?sni=hy.example.com#HY")
+        sb_cfg = xhm_core.build_singbox_run_config(hy2_raw, proxy_port=39850, api_port=39852)
+        self.assertEqual(sb_cfg["dns"]["servers"][0]["type"], "hosts")
+        self.assertEqual(sb_cfg["dns"]["servers"][0]["predefined"], {"api.example.com": "142.251.150.119"})
+        if os.path.exists(xhm_core.SING_BOX_BIN):
+            sb_path = os.path.join(self._tmpdir.name, "sb_hosts.json")
+            with open(sb_path, "w", encoding="utf-8") as f:
+                json.dump(sb_cfg, f)
+            res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", sb_path], capture_output=True, text=True, timeout=10)
+            self.assertEqual(res.returncode, 0, f"sing-box check failed: {res.stdout}\n{res.stderr}")
 
 
 class TestEnvGnomeAndTrafficTracker(_IsolatedXhmTestCase):
@@ -1057,6 +1174,62 @@ class TestProxyManagerLifecycle(_IsolatedXhmTestCase):
         mock_reconn.assert_not_called()
         self.assertTrue(any("Skipping path-health reconnect" in str(c) for c in mock_log.call_args_list))
 
+    def test_path_health_skips_reconnect_under_tun_when_cores_alive(self):
+        mgr = self._make_manager()
+        node = _wrap_node("ssh://u:p@ssh.example.com:22#SSH1")
+        mgr.connected = True
+        mgr.allow_lan = False
+        mgr.active_node = node
+        mgr.proc = _FakePopenProc(alive=True)
+        mgr.aux_proc = _FakePopenProc(alive=True)
+        mgr._last_path_check = 0.0
+        mgr._path_fail_streak = xhm_core.PATH_HEALTH_FAIL_THRESHOLD_LAN - 1
+        mgr._path_healthy = False
+
+        with mock.patch("xhm_core.verify_http_proxy_live", return_value=False), \
+             mock.patch("xhm_core.is_tun_active", return_value=True), \
+             mock.patch.object(mgr, "stop") as mock_stop, \
+             mock.patch.object(mgr, "_trigger_auto_reconnect") as mock_reconn, \
+             mock.patch.object(mgr, "_append_log") as mock_log:
+            mgr._run_path_health_check()
+
+        mock_stop.assert_not_called()
+        mock_reconn.assert_not_called()
+        self.assertTrue(any("Skipping path-health reconnect" in str(c) for c in mock_log.call_args_list))
+
+    def test_reconnect_keeps_tun_armed_when_tun_start_fails(self):
+        mgr = self._make_manager()
+        node = _wrap_node("vless://11111111-1111-1111-1111-111111111111@n1.example.com:443?security=none#N1")
+        procs = []
+
+        def fake_popen(*args, **kwargs):
+            p = _FakePopenProc(alive=True)
+            procs.append(p)
+            return p
+
+        fake_xray = os.path.join(self._tmpdir.name, "xray")
+        with open(fake_xray, "w", encoding="utf-8") as f:
+            f.write("#!/bin/sh\nexit 0\n")
+        os.chmod(fake_xray, 0o755)
+
+        with mock.patch("xhm_core.XRAY_BIN", fake_xray), \
+             mock.patch("xhm_core.is_port_in_use", side_effect=lambda port: bool(procs)), \
+             mock.patch("xhm_core.get_physical_interface", return_value=("192.0.2.10", None)), \
+             mock.patch("xhm_core.subprocess.run", return_value=subprocess.CompletedProcess(["xray"], 0, "", "")), \
+             mock.patch("xhm_core.subprocess.Popen", side_effect=fake_popen), \
+             mock.patch("xhm_core.is_tun_active", return_value=False), \
+             mock.patch("xhm_core.set_tun_mode_detailed", return_value=(False, "transient fail")), \
+             mock.patch("xhm_core.set_gnome_proxy"), \
+             mock.patch("xhm_core.get_current_gnome_proxy", return_value={"mode": "none"}), \
+             mock.patch("xhm_core._revert_system_tun_dns"), \
+             mock.patch.object(mgr, "verify_live_connectivity", return_value=True), \
+             mock.patch.object(mgr, "_kill_pid_or_pgid"), \
+             mock.patch.object(mgr, "_is_pid_alive", return_value=True):
+            ok = mgr.start(node, _from_reconnect=True, _restore_tun=True)
+
+        self.assertTrue(ok)
+        self.assertTrue(mgr.tun_armed)
+
 
 class TestWebServerApi(_IsolatedXhmTestCase):
     def setUp(self):
@@ -1297,6 +1470,37 @@ class TestWebServerApi(_IsolatedXhmTestCase):
             srv.server_close()
             th.join(timeout=1.0)
 
+    def test_api_dns_hosts_get_save_and_reload(self):
+        st_code, _, st_body = self._request("GET", "/api/status")
+        self.assertEqual(st_code, 200)
+        st_json = json.loads(st_body.decode("utf-8"))
+        self.assertIn("dns_hosts", st_json)
+        self.assertFalse(st_json["dns_hosts"]["enabled"])
+
+        g_code, _, g_body = self._request("GET", "/api/dns-hosts")
+        self.assertEqual(g_code, 200)
+        g_json = json.loads(g_body.decode("utf-8"))
+        self.assertGreaterEqual(len(g_json["entries"]), 3)
+
+        bad_code, _, bad_body = self._request(
+            "POST",
+            "/api/dns-hosts",
+            body={"enabled": True, "entries": [{"domain": "bad domain", "target": "1.1.1.1"}]},
+        )
+        self.assertEqual(bad_code, 400)
+        self.assertIn("Invalid domain", bad_body.decode("utf-8"))
+
+        self.test_mgr.connected = True
+        self.test_mgr.active_node = {"tag": "test", "server": "1.2.3.4", "port": 443, "type": "ssh"}
+        with mock.patch.object(self.test_mgr, "start", return_value=True) as mock_start:
+            p_code, _, p_body = self._request("POST", "/api/dns-hosts", body={"enabled": True})
+            self.assertEqual(p_code, 200)
+            p_json = json.loads(p_body.decode("utf-8"))
+            self.assertTrue(p_json["success"])
+            self.assertTrue(p_json["reloaded"])
+            self.assertTrue(p_json["dns_hosts"]["enabled"])
+            mock_start.assert_called_once_with(self.test_mgr.active_node)
+
 
 class TestCliAndTuiHelpers(_IsolatedXhmTestCase):
     def test_ping_sni_for_node(self):
@@ -1437,8 +1641,11 @@ class TestWebUiAssets(unittest.TestCase):
         self.assertIn("path_healthy", html)
         self.assertIn("Path unhealthy", html)
 
-        for modal_id in ("addModal", "inspectorModal", "subsModal", "trafficModal", "confirmModal", "updateModal"):
+        for modal_id in ("addModal", "inspectorModal", "subsModal", "trafficModal", "dnsHostsModal", "confirmModal", "updateModal"):
             self.assertRegex(html, rf'id="{modal_id}"[^>]*role="dialog"[^>]*aria-modal="true"')
+        self.assertIn('id="swDnsHosts"', html)
+        self.assertIn('id="btnOpenDnsHosts"', html)
+        self.assertIn("dns_hosts", html)
         self.assertIn('id="updatePill"', html)
 
         style_m = re.search(r"<style>(.*?)</style>", html, re.S)

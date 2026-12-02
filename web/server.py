@@ -212,6 +212,7 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 # Real Wi-Fi/LAN address phones must use (0.0.0.0 is bind-only).
                 "lan_ip": xhm_core.get_physical_interface_ip(),
                 "path_healthy": bool(getattr(manager, "_path_healthy", True)),
+                "dns_hosts": xhm_core.load_dns_hosts_config(),
             }
             self.send_json(data, send_body=send_body)
             return
@@ -249,6 +250,11 @@ class XhmApiHandler(BaseHTTPRequestHandler):
         elif parsed_path == "/api/subscriptions":
             subs = xhm_core.CustomConfigStore.load_subscriptions()
             self.send_json(subs, send_body=send_body)
+            return
+
+        elif parsed_path == "/api/dns-hosts":
+            cfg = xhm_core.load_dns_hosts_config()
+            self.send_json(cfg, send_body=send_body)
             return
 
         elif parsed_path == "/api/version":
@@ -482,6 +488,28 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 "http_port": int(manager.proxy_port) + 1,
                 "core": manager.core_name or "",
                 "ssh_single_user_warn": ("ssh" in core),
+            })
+            return
+
+        elif parsed_path == "/api/dns-hosts":
+            if not isinstance(req_data, dict):
+                self.send_json({"success": False, "error": "Invalid JSON object"}, status=400)
+                return
+            with manager_lock:
+                prev_map = xhm_core.get_active_dns_hosts_map()
+                try:
+                    saved = xhm_core.save_dns_hosts_config(req_data)
+                except ValueError as e:
+                    self.send_json({"success": False, "error": str(e)}, status=400)
+                    return
+                new_map = xhm_core.get_active_dns_hosts_map()
+                reloaded = False
+                if new_map != prev_map and manager.connected and manager.active_node:
+                    reloaded = bool(manager.start(manager.active_node))
+            self.send_json({
+                "success": True,
+                "dns_hosts": saved,
+                "reloaded": reloaded,
             })
             return
 
