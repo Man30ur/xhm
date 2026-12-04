@@ -812,6 +812,11 @@
       grid-template-columns: 1fr 1fr;
       gap: 8px;
     }
+    .chain-dial-group {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
     .chain-mode-btn {
       background: var(--bg-elevated);
       border: 1px solid var(--border-card);
@@ -3333,6 +3338,26 @@
         </div>
       </div>
 
+      <div class="chain-section-card">
+        <div class="chain-label-row">
+          <span data-i18n="chainDialLabel">2nd-Hop Connection Path</span>
+        </div>
+        <div class="chain-dial-group">
+          <button type="button" class="chain-mode-btn active" id="btnChainDialAuto" onclick="setProxyChainDial('auto')">
+            <span class="chain-mode-title" data-i18n="chainDialAutoTitle">Auto (Smart)</span>
+            <span class="chain-mode-sub" data-i18n="chainDialAutoSub">Direct for local relays, chained for blocked</span>
+          </button>
+          <button type="button" class="chain-mode-btn" id="btnChainDialDirect" onclick="setProxyChainDial('direct')">
+            <span class="chain-mode-title" data-i18n="chainDialDirectTitle">Direct (Parallel)</span>
+            <span class="chain-mode-sub" data-i18n="chainDialDirectSub">Connect straight to 2nd hop</span>
+          </button>
+          <button type="button" class="chain-mode-btn" id="btnChainDialChained" onclick="setProxyChainDial('chained')">
+            <span class="chain-mode-title" data-i18n="chainDialChainedTitle">Chained (Via Primary)</span>
+            <span class="chain-mode-sub" data-i18n="chainDialChainedSub">Tunnel through primary server</span>
+          </button>
+        </div>
+      </div>
+
       <div class="chain-section-card" id="proxyChainDomainsSection">
         <div class="chain-label-row">
           <label for="txtProxyChainDomains">Routed Domains (one per line)</label>
@@ -3536,6 +3561,13 @@
         chainSplitSub: 'Only listed domains use 2nd hop',
         chainFullTitle: 'Full Chain',
         chainFullSub: 'Route all traffic via 2nd hop',
+        chainDialLabel: '2nd-Hop Connection Path',
+        chainDialAutoTitle: 'Auto (Smart)',
+        chainDialAutoSub: 'Direct for local relays, chained for blocked',
+        chainDialDirectTitle: 'Direct (Parallel)',
+        chainDialDirectSub: 'Connect straight to 2nd hop',
+        chainDialChainedTitle: 'Chained (Via Primary)',
+        chainDialChainedSub: 'Tunnel through primary server',
         communityTitle: 'Community Public Sources (Optional)',
         communitySubtitle: 'Best for Split Proxy Chain',
         communityNotice: 'Public community configs are operated by third parties. Use them for Split Proxy Chain (e.g., Gemini/AI) and avoid banking or sensitive logins.',
@@ -3634,6 +3666,13 @@
         chainSplitSub: 'فقط سایت‌های لیست از سرور دوم بروند',
         chainFullTitle: 'زنجیره کامل',
         chainFullSub: 'کل اینترنت از سرور دوم عبور کند',
+        chainDialLabel: 'مسیر اتصال به سرور دوم',
+        chainDialAutoTitle: 'خودکار (هوشمند)',
+        chainDialAutoSub: 'رله داخلی مستقیم، فیلترشده زنجیره‌ای',
+        chainDialDirectTitle: 'مستقیم (موازی)',
+        chainDialDirectSub: 'اتصال مستقیم به سرور دوم',
+        chainDialChainedTitle: 'زنجیره‌ای (از سرور اول)',
+        chainDialChainedSub: 'عبور اجباری از تانل اول',
         communityTitle: 'منابع رایگان عمومی گیت‌هاب (اختیاری)',
         communitySubtitle: 'مناسب برای حالت Split در پروکسی زنجیره‌ای',
         communityNotice: 'کانفیگ‌های عمومی متعلق به افراد ثالث هستند. فقط برای باز کردن سایت‌هایی مثل Gemini در حالت تفکیکی (Split) استفاده کنید و وارد حساب بانکی نشوید.',
@@ -3732,6 +3771,13 @@
         chainSplitSub: 'Через 2-й узел идут только указанные домены',
         chainFullTitle: 'Полная цепочка',
         chainFullSub: 'Весь трафик через 2-й узел',
+        chainDialLabel: 'Путь подключения ко 2-му узлу',
+        chainDialAutoTitle: 'Авто (Умно)',
+        chainDialAutoSub: 'Локальные напрямую, иначе цепочкой',
+        chainDialDirectTitle: 'Напрямую (Параллельно)',
+        chainDialDirectSub: 'Прямой вход на 2-й узел',
+        chainDialChainedTitle: 'Цепочкой (Через 1-й)',
+        chainDialChainedSub: 'Туннель через основной сервер',
         communityTitle: 'Публичные источники сообщества (Опционально)',
         communitySubtitle: 'Лучше всего для режима Split Proxy Chain',
         communityNotice: 'Публичные конфиги управляются третьими лицами. Используйте их в режиме Split (Gemini/AI) и не входите в банковские аккаунты.',
@@ -3830,6 +3876,13 @@
         chainSplitSub: '仅列表中的域名走第二跳',
         chainFullTitle: '全局链式',
         chainFullSub: '全部流量通过第二跳节点',
+        chainDialLabel: '第二跳节点连接方式',
+        chainDialAutoTitle: '自动（智能识别）',
+        chainDialAutoSub: '国内中转直连，被墙节点走首跳',
+        chainDialDirectTitle: '直连分流（并行）',
+        chainDialDirectSub: '直接连接第二跳节点',
+        chainDialChainedTitle: '链式穿透（经首跳）',
+        chainDialChainedSub: '通过主节点隧道转发',
         communityTitle: 'GitHub 公共免费节点源（可选）',
         communitySubtitle: '适合配合链式代理分流模式使用',
         communityNotice: '公共节点由第三方提供，建议仅在分流模式（如 Gemini/AI）下使用，切勿登录网银或敏感账号。',
@@ -5291,6 +5344,7 @@
       }
     };
     let modalChainMode = 'split';
+    let modalChainDial = 'auto';
     let modalFallbackExitIds = [];
     let lastChainScanResults = [];
 
@@ -5392,6 +5446,17 @@
       if (btnSplit) btnSplit.classList.toggle('active', modalChainMode === 'split');
       if (btnFull) btnFull.classList.toggle('active', modalChainMode === 'full');
       if (domSec) domSec.style.display = (modalChainMode === 'split') ? 'flex' : 'none';
+    }
+
+    function setProxyChainDial(dial) {
+      const val = String(dial || 'auto').toLowerCase();
+      modalChainDial = (val === 'direct' || val === 'chained') ? val : 'auto';
+      const bAuto = document.getElementById('btnChainDialAuto');
+      const bDir = document.getElementById('btnChainDialDirect');
+      const bChn = document.getElementById('btnChainDialChained');
+      if (bAuto) bAuto.classList.toggle('active', modalChainDial === 'auto');
+      if (bDir) bDir.classList.toggle('active', modalChainDial === 'direct');
+      if (bChn) bChn.classList.toggle('active', modalChainDial === 'chained');
     }
 
     function getModalChainDomains() {
@@ -5519,6 +5584,7 @@
       modalFallbackExitIds = Array.isArray(cfg.fallback_exit_ids) ? [...cfg.fallback_exit_ids] : [];
       updateFallbackQueueUI(rt.last_failover || '');
       setProxyChainMode(cfg.mode || 'split');
+      setProxyChainDial(cfg.exit_dial || 'auto');
 
       const ta = document.getElementById('txtProxyChainDomains');
       if (ta) {
@@ -5554,12 +5620,15 @@
       const gemPill = res.gemini_ready
         ? `<span class="chain-pill ok">Gemini OK (HTTP ${res.gemini_http_code})</span>`
         : `<span class="chain-pill warn">Gemini HTTP ${res.gemini_http_code || 0}</span>`;
+      const dialPill = res.dial_used
+        ? `<span class="chain-pill">${res.dial_used === 'direct' ? 'Direct' : 'Chained'}</span>`
+        : '';
       box.innerHTML = `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <strong>${escapeHtml(res.tag || '')} · ${escapeHtml(res.exit_ip || '')}${res.exit_country ? ` (${escapeHtml(res.exit_country)})` : ''}</strong>
           <span style="font-family:monospace;color:var(--accent-emerald-text);">${res.latency_ms ?? '?'} ms</span>
         </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${gPill}${gemPill}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${gPill}${gemPill}${dialPill}</div>
       `;
     }
 
@@ -5578,7 +5647,7 @@
         const res = await fetch('/api/proxy-chain/test', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ exit_node_id: exitId })
+          body: JSON.stringify({ exit_node_id: exitId, exit_dial: modalChainDial })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || data.success === false) {
@@ -5711,6 +5780,7 @@
               <div class="chain-scan-title">[${escapeHtml(String(item.type || '').toUpperCase())}] ${escapeHtml(item.tag || item.server || '')}</div>
               <div class="chain-scan-sub">
                 ${pillHtml}
+                ${item.dial_used ? `<span class="chain-pill">${item.dial_used === 'direct' ? 'Direct' : 'Chained'}</span>` : ''}
                 <span>${escapeHtml(latTxt)}</span>
                 ${item.exit_ip ? `<span>${escapeHtml(item.exit_ip)}</span>` : ''}
               </div>
@@ -5757,6 +5827,7 @@
           body: JSON.stringify({
             enabled,
             mode: modalChainMode,
+            exit_dial: modalChainDial,
             exit_node_id: exitNodeId,
             exit_node_tag: exitNodeTag,
             domains,

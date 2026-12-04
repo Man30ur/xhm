@@ -918,6 +918,69 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
         self.assertFalse(xhm_core._is_xray_chain_candidate_valid(insecure_vless))
         self.assertTrue(xhm_core._is_xray_chain_candidate_valid(vless_node))
 
+        # Country-agnostic Exit Dial Mode (auto / direct / chained)
+        cfg_def = xhm_core.normalize_proxy_chain_config({"enabled": True, "exit_node_id": "id1", "domains": ["gemini.google.com"]})
+        self.assertEqual(cfg_def["exit_dial"], "auto")
+        cfg_dir = xhm_core.normalize_proxy_chain_config({"enabled": True, "exit_dial": "direct", "exit_node_id": "id1", "domains": ["gemini.google.com"]})
+        self.assertEqual(cfg_dir["exit_dial"], "direct")
+        cfg_chn = xhm_core.normalize_proxy_chain_config({"enabled": True, "exit_dial": "chained", "exit_node_id": "id1", "domains": ["gemini.google.com"]})
+        self.assertEqual(cfg_chn["exit_dial"], "chained")
+        with self.assertRaises(ValueError):
+            xhm_core.normalize_proxy_chain_config({"exit_dial": "bogus"})
+
+        raw_ip_local_relay = {"server": "93.184.216.34", "port": 15443, "ping": 12, "raw": {"server": "93.184.216.34", "server_port": 15443}}
+        high_ping_foreign = {"server": "exit.example.com", "port": 443, "ping": 140, "raw": {"server": "exit.example.com", "server_port": 443}}
+        ru_relay = {"server": "relay.example.ru", "port": 443, "ping": None, "raw": {"server": "relay.example.ru", "server_port": 443}}
+        self.assertEqual(xhm_core.resolve_exit_dial_mode(raw_ip_local_relay, "auto"), "direct")
+        self.assertEqual(xhm_core.resolve_exit_dial_mode(high_ping_foreign, "auto"), "chained")
+        self.assertEqual(xhm_core.resolve_exit_dial_mode(ru_relay, "auto"), "direct")
+        self.assertEqual(xhm_core.resolve_exit_dial_mode(high_ping_foreign, "direct"), "direct")
+        self.assertEqual(xhm_core.resolve_exit_dial_mode(ir_relay, "chained"), "chained")
+
+        # Explicit dial_mode overrides must govern builders regardless of domain TLD
+        explicit_dir_xray = xhm_core.build_xray_config(
+            ssh_ob, 39872, 39874, dns_hosts={},
+            chain_exit={"outbound": xhm_core.singbox_to_xray_outbound(vless_node["raw"]), "mode": "split", "dial_mode": "direct", "domains": ["gemini.google.com"]},
+        )
+        self.assertEqual([ob for ob in explicit_dir_xray["outbounds"] if ob.get("tag") == "chain-exit"][0]["streamSettings"]["sockopt"]["dialerProxy"], "direct")
+
+        explicit_chn_xray = xhm_core.build_xray_config(
+            ssh_ob, 39876, 39878, dns_hosts={},
+            chain_exit={"outbound": xhm_core.singbox_to_xray_outbound(ir_relay["raw"]), "mode": "split", "dial_mode": "chained", "domains": ["gemini.google.com"]},
+        )
+        self.assertEqual([ob for ob in explicit_chn_xray["outbounds"] if ob.get("tag") == "chain-exit"][0]["streamSettings"]["sockopt"]["dialerProxy"], "ssh-tunnel")
+
+        explicit_dir_sb = xhm_core.build_singbox_run_config(
+            hy2_node["raw"], 39880, 39882, dns_hosts={},
+            chain_exit={"raw": vless_node["raw"], "mode": "split", "dial_mode": "direct", "domains": ["gemini.google.com"]},
+        )
+        self.assertEqual([ob for ob in explicit_dir_sb["outbounds"] if ob.get("tag") == "chain-exit"][0]["detour"], "direct")
+
+        explicit_chn_sb = xhm_core.build_singbox_run_config(
+            hy2_node["raw"], 39884, 39886, dns_hosts={},
+            chain_exit={"raw": ir_relay["raw"], "mode": "split", "dial_mode": "chained", "domains": ["gemini.google.com"]},
+        )
+        self.assertEqual([ob for ob in explicit_chn_sb["outbounds"] if ob.get("tag") == "chain-exit"][0]["detour"], "PrimaryHy2")
+
+        # test_chain_exit_node(..., dial_mode="auto") must fall back to direct if chained fails
+        calls = []
+
+        def fake_probe(_node, _port, d_choice, timeout=8.0):
+            calls.append(d_choice)
+            if d_choice == "chained":
+                return {"reachable": False, "dial_used": "chained", "error": "timed out"}
+            return {"reachable": True, "dial_used": "direct", "google_region": "Germany", "google_clean": True}
+
+        with (
+            mock.patch.object(xhm_core, "_is_executable", return_value=True),
+            mock.patch.object(xhm_core, "resolve_exit_dial_mode", return_value="chained"),
+            mock.patch.object(xhm_core, "_run_single_chain_probe", side_effect=fake_probe),
+        ):
+            probe_res = xhm_core.test_chain_exit_node(high_ping_foreign, 10850, dial_mode="auto")
+            self.assertEqual(calls, ["chained", "direct"])
+            self.assertTrue(probe_res["reachable"])
+            self.assertEqual(probe_res["dial_used"], "direct")
+
     def test_parse_google_country_and_clean_region_detection(self):
         iran_html = '<p><a>Country version:</a> Iran</p>'
         de_html = '<p><a role="button">Country version:</a> Germany</p>'
@@ -2094,6 +2157,9 @@ class TestWebUiAssets(unittest.TestCase):
         self.assertIn('id="swProxyChain"', html)
         self.assertIn('id="btnOpenProxyChain"', html)
         self.assertIn('id="chkProxyChainFailover"', html)
+        self.assertIn('id="btnChainDialAuto"', html)
+        self.assertIn("setProxyChainDial", html)
+        self.assertIn("exit_dial", html)
         self.assertIn('id="communitySubsList"', html)
         self.assertIn('id="serverScopeTabs"', html)
         self.assertIn('id="bulkActionBar"', html)

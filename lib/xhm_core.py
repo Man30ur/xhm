@@ -165,6 +165,8 @@ UDP_ONLY_EXIT_PROTOCOLS = {"hysteria2", "hy2", "tuic", "wireguard"}
 CHAIN_HEALTH_INTERVAL_SEC = 75
 CHAIN_FAILOVER_THRESHOLD = 2
 CHAIN_FAILOVER_COOLDOWN_SEC = 60
+DOMESTIC_DIRECT_LATENCY_MS = 45
+_DOMESTIC_RELAY_TLDS = (".ir", ".ru", ".cn", ".by", ".tm", ".uz")
 
 COMMUNITY_SUBSCRIPTION_SECURITY_NOTICE = (
     "Public community configs are operated by third parties. Use them for Split Proxy Chain "
@@ -3193,6 +3195,10 @@ def normalize_proxy_chain_config(raw_cfg: Optional[dict]) -> dict:
     if mode not in ("split", "full"):
         raise ValueError(f"Unsupported proxy chain mode: {mode!r}")
 
+    exit_dial = str(cfg.get("exit_dial") or "auto").strip().lower()
+    if exit_dial not in ("auto", "direct", "chained"):
+        raise ValueError(f"Unsupported proxy chain exit dial mode: {exit_dial!r}")
+
     exit_node_id = str(cfg.get("exit_node_id") or "").strip()
     exit_node_tag = str(cfg.get("exit_node_tag") or "").strip()
 
@@ -3237,6 +3243,7 @@ def normalize_proxy_chain_config(raw_cfg: Optional[dict]) -> dict:
     return {
         "enabled": enabled,
         "mode": mode,
+        "exit_dial": exit_dial,
         "exit_node_id": exit_node_id,
         "exit_node_tag": exit_node_tag,
         "domains": domains,
@@ -3257,6 +3264,7 @@ def load_proxy_chain_config() -> dict:
     return {
         "enabled": False,
         "mode": "split",
+        "exit_dial": "auto",
         "exit_node_id": "",
         "exit_node_tag": "",
         "domains": _default_proxy_chain_domains(),
@@ -3271,6 +3279,7 @@ def save_proxy_chain_config(raw_cfg: dict) -> dict:
     merged = {
         "enabled": bool(raw_cfg.get("enabled", current.get("enabled", False))),
         "mode": raw_cfg.get("mode", current.get("mode", "split")),
+        "exit_dial": raw_cfg.get("exit_dial", current.get("exit_dial", "auto")),
         "exit_node_id": raw_cfg.get("exit_node_id", current.get("exit_node_id", "")),
         "exit_node_tag": raw_cfg.get("exit_node_tag", current.get("exit_node_tag", "")),
         "domains": raw_cfg["domains"] if "domains" in raw_cfg else current.get("domains", _default_proxy_chain_domains()),
@@ -3545,10 +3554,57 @@ def _probe_chained_http_port(exit_node: dict, local_http_port: int, timeout: flo
         return result
 
 
-def _is_domestic_ir_host(host: str) -> bool:
-    """Return True for domestic .ir relay domains/hosts that must dial direct instead of looping backwards."""
+def _is_domestic_relay_host(host: str) -> bool:
+    """Return True for regional domestic relay TLDs that normally dial direct instead of looping backwards."""
     h = str(host or "").strip().rstrip(".").lower()
-    return bool(h and h.endswith(".ir"))
+    return bool(h and h.endswith(_DOMESTIC_RELAY_TLDS))
+
+
+_is_domestic_ir_host = _is_domestic_relay_host
+
+
+def resolve_exit_dial_mode(
+    exit_node: Optional[dict],
+    configured_dial: str = "auto",
+    probe_live: bool = False,
+) -> str:
+    """Resolve universal 2nd-hop dial path ('direct' vs 'chained') regardless of user country.
+
+    - Explicit 'direct' or 'chained' is always honored.
+    - 'auto' treats low-latency locally reachable nodes (<= 45 ms TCP ping, whether raw IP or domain)
+      or regional relay TLDs as 'direct', avoiding timeout loops behind SSH/primary tunnels;
+      unreachable/high-latency filtered nodes default to 'chained'.
+    """
+    cfg = str(configured_dial or "auto").strip().lower()
+    if cfg in ("direct", "chained"):
+        return cfg
+
+    if not isinstance(exit_node, dict):
+        return "chained"
+
+    raw = exit_node.get("raw") if isinstance(exit_node.get("raw"), dict) else exit_node
+    server = str(exit_node.get("server") or raw.get("server") or "").strip()
+    try:
+        port = int(exit_node.get("port") or raw.get("server_port") or raw.get("port") or 0)
+    except (TypeError, ValueError):
+        port = 0
+
+    lat = exit_node.get("ping")
+    if (lat is None or lat is False) and probe_live and server and port > 0:
+        try:
+            lat = test_tcp_ping(server, port, timeout=1.2)
+            if lat is not None:
+                exit_node["ping"] = lat
+        except Exception:
+            lat = None
+
+    if isinstance(lat, (int, float)) and not isinstance(lat, bool) and 0 < lat <= DOMESTIC_DIRECT_LATENCY_MS:
+        return "direct"
+
+    if _is_domestic_relay_host(server):
+        return "direct"
+
+    return "chained"
 
 
 def _is_xray_chain_candidate_valid(node: dict) -> bool:
@@ -3591,6 +3647,7 @@ def _build_ephemeral_chain_probe_xray_config(
     exit_nodes: List[dict],
     base_socks_port: int,
     listen_ports: List[int],
+    dial_modes: Optional[List[str]] = None,
 ) -> dict:
     """Build an isolated multi-port Xray config dialing each candidate cleanly."""
     _, phys_iface = get_physical_interface()
@@ -3615,10 +3672,15 @@ def _build_ephemeral_chain_probe_xray_config(
         ob = singbox_to_xray_outbound(raw_node)
         ob["tag"] = out_tag
         exit_host = _extract_xray_outbound_host(ob)
+        d_mode = (
+            str(dial_modes[idx]).strip().lower()
+            if (isinstance(dial_modes, list) and idx < len(dial_modes) and dial_modes[idx])
+            else resolve_exit_dial_mode(node, "auto", probe_live=False)
+        )
         stream = dict(ob.get("streamSettings") or {})
         sockopt = dict(stream.get("sockopt") or {})
         sockopt.pop("interface", None)
-        sockopt["dialerProxy"] = "direct" if _is_domestic_ir_host(exit_host) else "base-proxy"
+        sockopt["dialerProxy"] = "direct" if d_mode == "direct" else "base-proxy"
         stream["sockopt"] = sockopt
         ob["streamSettings"] = stream
 
@@ -3670,12 +3732,14 @@ def _stop_ephemeral_proc(proc: Optional[subprocess.Popen]) -> None:
         pass
 
 
-def test_chain_exit_node(exit_node: dict, base_socks_port: int, timeout: float = 8.0) -> dict:
-    """Test a single 2nd-hop Exit Node through the active primary SOCKS5 proxy."""
-    if not _is_executable(XRAY_BIN):
-        raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
+def _run_single_chain_probe(
+    exit_node: dict,
+    base_socks_port: int,
+    dial_choice: str,
+    timeout: float = 8.0,
+) -> dict:
     ports = _find_free_local_ports(1)
-    cfg = _build_ephemeral_chain_probe_xray_config([exit_node], base_socks_port, ports)
+    cfg = _build_ephemeral_chain_probe_xray_config([exit_node], base_socks_port, ports, dial_modes=[dial_choice])
     fd, tmp_cfg = tempfile.mkstemp(prefix="xhm_chain_probe_", suffix=".json")
     proc = None
     try:
@@ -3699,15 +3763,42 @@ def test_chain_exit_node(exit_node: dict, base_socks_port: int, timeout: float =
                 "gemini_http_code": 0,
                 "gemini_ready": False,
                 "latency_ms": None,
+                "dial_used": dial_choice,
                 "error": "Xray probe failed to start for this node config",
             }
-        return _probe_chained_http_port(exit_node, ports[0], timeout=timeout)
+        res = _probe_chained_http_port(exit_node, ports[0], timeout=timeout)
+        res["dial_used"] = dial_choice
+        return res
     finally:
         _stop_ephemeral_proc(proc)
         try:
             os.remove(tmp_cfg)
         except OSError:
             pass
+
+
+def test_chain_exit_node(
+    exit_node: dict,
+    base_socks_port: int,
+    timeout: float = 8.0,
+    dial_mode: str = "auto",
+) -> dict:
+    """Test a 2nd-hop Exit Node directly or chained behind the active primary SOCKS5 proxy."""
+    if not _is_executable(XRAY_BIN):
+        raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
+    mode_norm = str(dial_mode or "auto").strip().lower()
+    if mode_norm in ("direct", "chained"):
+        return _run_single_chain_probe(exit_node, base_socks_port, mode_norm, timeout=timeout)
+
+    first = resolve_exit_dial_mode(exit_node, "auto", probe_live=True)
+    res1 = _run_single_chain_probe(exit_node, base_socks_port, first, timeout=timeout)
+    if res1.get("reachable"):
+        return res1
+
+    # Universal fallback: if initial path didn't connect, automatically try alternate path.
+    alt = "chained" if first == "direct" else "direct"
+    res2 = _run_single_chain_probe(exit_node, base_socks_port, alt, timeout=timeout)
+    return res2 if res2.get("reachable") else res1
 
 
 def scan_clean_exit_nodes(
@@ -3742,8 +3833,8 @@ def scan_clean_exit_nodes(
         }
 
     limit = max(1, min(int(max_candidates), 24))
-    foreign_nodes = [n for n in compatible if not _is_domestic_ir_host(str(n.get("server") or ""))]
-    domestic_nodes = [n for n in compatible if _is_domestic_ir_host(str(n.get("server") or ""))]
+    foreign_nodes = [n for n in compatible if not _is_domestic_relay_host(str(n.get("server") or ""))]
+    domestic_nodes = [n for n in compatible if _is_domestic_relay_host(str(n.get("server") or ""))]
 
     def _sort_key(n: dict):
         p = n.get("ping")
@@ -3786,6 +3877,7 @@ def scan_clean_exit_nodes(
         selected = domestic_sorted[:limit]
 
     ports: List[int] = []
+    dial_modes: List[str] = []
     cfg: dict = {}
     fd, tmp_cfg = tempfile.mkstemp(prefix="xhm_chain_scan_", suffix=".json")
     os.close(fd)
@@ -3795,7 +3887,8 @@ def scan_clean_exit_nodes(
             if not selected:
                 break
             ports = _find_free_local_ports(len(selected))
-            cfg = _build_ephemeral_chain_probe_xray_config(selected, base_socks_port, ports)
+            dial_modes = [resolve_exit_dial_mode(n, "auto", probe_live=False) for n in selected]
+            cfg = _build_ephemeral_chain_probe_xray_config(selected, base_socks_port, ports, dial_modes=dial_modes)
             with open(tmp_cfg, "w", encoding="utf-8") as f:
                 json.dump(cfg, f)
             chk = subprocess.run([XRAY_BIN, "run", "-test", "-c", tmp_cfg], capture_output=True, text=True, timeout=8)
@@ -3838,12 +3931,14 @@ def scan_clean_exit_nodes(
         results: List[dict] = []
         workers = min(6, len(selected))
         with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
-            futs = [
-                ex.submit(_probe_chained_http_port, node, port, timeout)
-                for node, port in zip(selected, ports)
-            ]
-            for fut in concurrent.futures.as_completed(futs):
-                results.append(fut.result())
+            fut_to_dial = {
+                ex.submit(_probe_chained_http_port, node, port, timeout): d_choice
+                for node, port, d_choice in zip(selected, ports, dial_modes)
+            }
+            for fut in concurrent.futures.as_completed(fut_to_dial):
+                item_res = fut.result()
+                item_res["dial_used"] = fut_to_dial[fut]
+                results.append(item_res)
 
         results.sort(
             key=lambda r: (
@@ -3979,7 +4074,9 @@ def build_singbox_run_config(
         chain_ob = _clean_singbox_outbound_fields(chain_exit["raw"], "chain-exit")
         chain_ob.pop("bind_interface", None)
         exit_host = str(chain_ob.get("server") or "").strip()
-        chain_ob["detour"] = "direct" if _is_domestic_ir_host(exit_host) else tag
+        dial_mode = str(chain_exit.get("dial_mode") or "auto").strip().lower()
+        use_direct = (dial_mode == "direct") or (dial_mode == "auto" and _is_domestic_relay_host(exit_host))
+        chain_ob["detour"] = "direct" if use_direct else tag
         outbounds.append(chain_ob)
         chain_mode = str(chain_exit.get("mode") or "split").lower()
         chain_domains = [str(d).strip() for d in (chain_exit.get("domains") or []) if str(d).strip()]
@@ -4118,11 +4215,12 @@ def build_xray_config(
         chain_ob["tag"] = "chain-exit"
         chain_ob.pop("targetStrategy", None)
         exit_host = _extract_xray_outbound_host(chain_ob)
-        is_domestic_exit = _is_domestic_ir_host(exit_host)
+        dial_mode = str(chain_exit.get("dial_mode") or "auto").strip().lower()
+        use_direct = (dial_mode == "direct") or (dial_mode == "auto" and _is_domestic_relay_host(exit_host))
         c_stream = dict(chain_ob.get("streamSettings") or {})
         c_sockopt = dict(c_stream.get("sockopt") or {})
         c_sockopt.pop("interface", None)
-        c_sockopt["dialerProxy"] = "direct" if is_domestic_exit else primary_tag
+        c_sockopt["dialerProxy"] = "direct" if use_direct else primary_tag
         c_stream["sockopt"] = c_sockopt
         chain_ob["streamSettings"] = c_stream
         outbounds.append(chain_ob)
@@ -4134,7 +4232,7 @@ def build_xray_config(
                 routing_rules.append({
                     "type": "field",
                     "domain": [f"full:{exit_host}"],
-                    "outboundTag": "direct" if is_domestic_exit else primary_tag,
+                    "outboundTag": "direct" if use_direct else primary_tag,
                 })
             routing_rules.append({
                 "type": "field",
@@ -5349,6 +5447,8 @@ class ProxyManager:
         pending_chain_info = {
             "active": False,
             "mode": chain_cfg.get("mode", "split"),
+            "exit_dial": chain_cfg.get("exit_dial", "auto"),
+            "resolved_dial": "",
             "exit_node_id": chain_cfg.get("exit_node_id", ""),
             "exit_node_tag": chain_cfg.get("exit_node_tag", ""),
             "domain_count": len(chain_cfg.get("domains") or []),
@@ -5364,8 +5464,11 @@ class ProxyManager:
                 exit_raw = exit_node.get("raw") or exit_node
                 exit_id = exit_node.get("id") or get_node_identity(exit_node)
                 exit_tag = exit_node.get("tag") or exit_raw.get("tag") or exit_node.get("server") or ""
+                exit_dial_cfg = str(chain_cfg.get("exit_dial") or "auto").lower()
+                resolved_dial = resolve_exit_dial_mode(exit_node, exit_dial_cfg, probe_live=True)
                 pending_chain_info.update({
                     "active": True,
+                    "resolved_dial": resolved_dial,
                     "exit_node_id": exit_id,
                     "exit_node_tag": exit_tag,
                     "warning": "",
@@ -5374,12 +5477,14 @@ class ProxyManager:
                     chain_exit_sb = {
                         "raw": exit_raw,
                         "mode": chain_cfg.get("mode", "split"),
+                        "dial_mode": resolved_dial,
                         "domains": list(chain_cfg.get("domains") or []),
                     }
                 else:
                     chain_exit_xray = {
                         "outbound": singbox_to_xray_outbound(exit_raw),
                         "mode": chain_cfg.get("mode", "split"),
+                        "dial_mode": resolved_dial,
                         "domains": list(chain_cfg.get("domains") or []),
                     }
             else:

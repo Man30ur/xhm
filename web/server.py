@@ -553,6 +553,7 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 merged_preview = {
                     "enabled": bool(req_data.get("enabled", prev_cfg.get("enabled", False))),
                     "mode": req_data.get("mode", prev_cfg.get("mode", "split")),
+                    "exit_dial": req_data.get("exit_dial", prev_cfg.get("exit_dial", "auto")),
                     "exit_node_id": req_data.get("exit_node_id", prev_cfg.get("exit_node_id", "")),
                     "exit_node_tag": req_data.get("exit_node_tag", prev_cfg.get("exit_node_tag", "")),
                     "domains": req_data["domains"] if "domains" in req_data else prev_cfg.get("domains", []),
@@ -614,13 +615,14 @@ class XhmApiHandler(BaseHTTPRequestHandler):
             cfg = xhm_core.load_proxy_chain_config()
             if not exit_id:
                 exit_id = str(cfg.get("exit_node_id") or "").strip()
+            dial_mode = str(req_data.get("exit_dial") or cfg.get("exit_dial") or "auto").strip().lower()
             exit_node = xhm_core.resolve_chain_exit_node({"exit_node_id": exit_id, "exit_node_tag": cfg.get("exit_node_tag", "")})
             ok_compat, compat_err = xhm_core.check_chain_compatibility(active_node, exit_node)
             if not ok_compat:
                 self.send_json({"success": False, "error": compat_err}, status=400)
                 return
             try:
-                result = xhm_core.test_chain_exit_node(exit_node, base_port)
+                result = xhm_core.test_chain_exit_node(exit_node, base_port, dial_mode=dial_mode)
                 self.send_json({"success": True, "result": result})
             except Exception as e:
                 self.send_json({"success": False, "error": str(e)}, status=500)
