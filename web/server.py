@@ -558,13 +558,13 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 self.send_json({"success": False, "error": "Invalid JSON object"}, status=400)
                 return
             with manager_lock:
-                prev_active = xhm_core.get_active_direct_bypass()
+                prev_active = xhm_core.get_active_direct_bypass_rules()
                 try:
                     saved = xhm_core.save_direct_bypass_config(req_data)
                 except ValueError as e:
                     self.send_json({"success": False, "error": str(e)}, status=400)
                     return
-                new_active = xhm_core.get_active_direct_bypass()
+                new_active = xhm_core.get_active_direct_bypass_rules()
                 reloaded = False
                 if new_active != prev_active and manager.connected:
                     if manager.active_node:

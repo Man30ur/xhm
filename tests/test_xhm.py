@@ -676,7 +676,7 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
 
                 for rule in cfg["routing"]["rules"]:
                     self.assertNotEqual(str(rule.get("port", "")), "53")
-                self.assertEqual(cfg["dns"]["servers"][0]["domains"], ["domain:.ir", "localhost"])
+                self.assertEqual(cfg["dns"]["servers"][0]["domains"], ["localhost"])
                 self.assertIn("0", cfg["policy"]["levels"])
                 for ib in cfg["inbounds"]:
                     if ib["tag"] in ("mixed", "http-in"):
@@ -838,23 +838,41 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
 
     def test_direct_bypass_config_normalization_and_core_builders(self):
         default_cfg = xhm_core.load_direct_bypass_config()
-        self.assertTrue(default_cfg["enabled"])
-        self.assertEqual(default_cfg["domains"], [".ir"])
+        self.assertFalse(default_cfg["enabled"])
+        self.assertEqual(default_cfg["entries"], [])
+        self.assertEqual(default_cfg["domains"], [])
         self.assertEqual(default_cfg["ips"], [])
+        self.assertEqual(default_cfg["proxy_domains"], [])
+        self.assertEqual(default_cfg["proxy_ips"], [])
 
         for bad in ("not a domain!", "ir", "192.168.1.999", "*.bad domain"):
             with self.assertRaises(ValueError):
                 xhm_core.normalize_direct_bypass_config({"enabled": True, "rules": [bad]})
         with self.assertRaises(ValueError):
+            xhm_core.normalize_direct_bypass_config({
+                "enabled": True,
+                "entries": [{"pattern": ".ir", "action": "block", "enabled": True}],
+            })
+        with self.assertRaises(ValueError):
             xhm_core._parse_direct_bypass_token("")
 
         saved = xhm_core.save_direct_bypass_config({
             "enabled": True,
-            "rules": ".ir\n*.ru\nhttps://Digikala.com/path\n185.143.234.0/24\n1.2.3.4\n# comment line\n",
+            "entries": [
+                {"pattern": ".ir", "action": "direct", "enabled": True},
+                {"pattern": "https://Special.ir/login", "action": "proxy", "enabled": True},
+                {"pattern": "https://Digikala.com/path", "action": "direct", "enabled": True},
+                {"pattern": "185.143.234.0/24", "action": "direct", "enabled": True},
+                {"pattern": "185.143.234.5", "action": "proxy", "enabled": True},
+                {"pattern": "disabled.com", "action": "direct", "enabled": False},
+            ],
         })
         self.assertTrue(saved["enabled"])
-        self.assertEqual(saved["domains"], [".ir", ".ru", "digikala.com"])
-        self.assertEqual(saved["ips"], ["185.143.234.0/24", "1.2.3.4/32"])
+        self.assertEqual(saved["domains"], [".ir", "digikala.com"])
+        self.assertEqual(saved["ips"], ["185.143.234.0/24"])
+        self.assertEqual(saved["proxy_domains"], ["special.ir"])
+        self.assertEqual(saved["proxy_ips"], ["185.143.234.5/32"])
+        self.assertNotIn("disabled.com", saved["domains"])
 
         xray_ob = xhm_core.singbox_to_xray_outbound(
             xhm_core.parse_proxy_link("vless://11111111-1111-1111-1111-111111111111@v1.example.com:443?security=tls&sni=v1.example.com#V1")
@@ -863,14 +881,20 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
              mock.patch("xhm_core._resolve_server_cidrs", return_value=["198.51.100.20/32"]), \
              mock.patch("xhm_core._has_ipv6_enabled", return_value=False):
             xray_cfg = xhm_core.build_xray_config(xray_ob, proxy_port=39850, api_port=39852)
+            # Proxy DNS exception must precede local ISP DNS when direct + proxy domains coexist
+            self.assertEqual(xray_cfg["dns"]["servers"][0]["domains"], ["domain:special.ir"])
             self.assertEqual(
-                xray_cfg["dns"]["servers"][0]["domains"],
-                ["domain:.ir", "domain:.ru", "domain:digikala.com", "localhost"],
+                xray_cfg["dns"]["servers"][1]["domains"],
+                ["domain:.ir", "domain:digikala.com", "localhost"],
             )
-            direct_domain_rules = [r for r in xray_cfg["routing"]["rules"] if r.get("outboundTag") == "direct" and "domain" in r]
-            direct_ip_rules = [r for r in xray_cfg["routing"]["rules"] if r.get("outboundTag") == "direct" and "ip" in r]
-            self.assertEqual(direct_domain_rules[0]["domain"], ["domain:.ir", "domain:.ru", "domain:digikala.com", "localhost"])
-            self.assertEqual(direct_ip_rules[0]["ip"], ["185.143.234.0/24", "1.2.3.4/32"])
+            rr = xray_cfg["routing"]["rules"]
+            idx_proxy_dom = next(i for i, r in enumerate(rr) if r.get("domain") == ["domain:special.ir"] and r.get("outboundTag") == "V1")
+            idx_direct_dom = next(i for i, r in enumerate(rr) if r.get("outboundTag") == "direct" and "domain" in r)
+            idx_proxy_ip = next(i for i, r in enumerate(rr) if r.get("ip") == ["185.143.234.5/32"] and r.get("outboundTag") == "V1")
+            idx_direct_ip = next(i for i, r in enumerate(rr) if r.get("ip") == ["185.143.234.0/24"] and r.get("outboundTag") == "direct")
+            self.assertLess(idx_proxy_dom, idx_direct_dom)
+            self.assertLess(idx_proxy_ip, idx_direct_ip)
+            self.assertEqual(rr[idx_direct_dom]["domain"], ["domain:.ir", "domain:digikala.com", "localhost"])
             if os.path.exists(xhm_core.XRAY_BIN):
                 xp = os.path.join(self._tmpdir.name, "xray_bypass.json")
                 with open(xp, "w", encoding="utf-8") as f:
@@ -880,10 +904,18 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
 
             hy2_raw = xhm_core.parse_proxy_link("hy2://pass@hy.example.com:443?sni=hy.example.com#HY")
             sb_cfg = xhm_core.build_singbox_run_config(hy2_raw, proxy_port=39850, api_port=39852)
-            expected_suffixes = [".ir", ".ru", "digikala.com", "localhost", ".local", "local"]
-            self.assertEqual(sb_cfg["dns"]["rules"][-1]["domain_suffix"], expected_suffixes)
-            self.assertIn({"domain_suffix": expected_suffixes, "outbound": "direct"}, sb_cfg["route"]["rules"])
-            self.assertIn({"ip_cidr": ["185.143.234.0/24", "1.2.3.4/32"], "outbound": "direct"}, sb_cfg["route"]["rules"])
+            expected_suffixes = [".ir", "digikala.com", "localhost", ".local", "local"]
+            self.assertEqual(sb_cfg["dns"]["rules"][-2], {"domain_suffix": ["special.ir"], "server": "dns-remote"})
+            self.assertEqual(sb_cfg["dns"]["rules"][-1], {"domain_suffix": expected_suffixes, "server": "dns-direct"})
+            sb_rr = sb_cfg["route"]["rules"]
+            self.assertLess(
+                sb_rr.index({"domain_suffix": ["special.ir"], "outbound": "HY"}),
+                sb_rr.index({"domain_suffix": expected_suffixes, "outbound": "direct"}),
+            )
+            self.assertLess(
+                sb_rr.index({"ip_cidr": ["185.143.234.5/32"], "outbound": "HY"}),
+                sb_rr.index({"ip_cidr": ["185.143.234.0/24"], "outbound": "direct"}),
+            )
             if os.path.exists(xhm_core.SING_BOX_BIN):
                 sbp = os.path.join(self._tmpdir.name, "sb_bypass.json")
                 with open(sbp, "w", encoding="utf-8") as f:
@@ -892,11 +924,19 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
                 self.assertEqual(res.returncode, 0, f"sing-box check failed: {res.stdout}\n{res.stderr}")
 
             tun_cfg = xhm_core.build_singbox_tun_config(39850, active_node={"server": "hy.example.com"})
-            self.assertEqual(tun_cfg["dns"]["rules"][0]["domain_suffix"], expected_suffixes)
-            self.assertIn({"domain_suffix": expected_suffixes, "outbound": "direct"}, tun_cfg["route"]["rules"])
-            self.assertIn({"ip_cidr": ["185.143.234.0/24", "1.2.3.4/32"], "outbound": "direct"}, tun_cfg["route"]["rules"])
-            self.assertIn("185.143.234.0/24", tun_cfg["inbounds"][0]["route_exclude_address"])
-            self.assertIn("1.2.3.4/32", tun_cfg["inbounds"][0]["route_exclude_address"])
+            self.assertEqual(tun_cfg["dns"]["rules"][0], {"domain_suffix": ["special.ir"], "server": "dns-remote"})
+            self.assertEqual(tun_cfg["dns"]["rules"][1], {"domain_suffix": expected_suffixes, "server": "dns-direct"})
+            tun_rr = tun_cfg["route"]["rules"]
+            self.assertLess(
+                tun_rr.index({"domain_suffix": ["special.ir"], "outbound": "xhm-socks"}),
+                tun_rr.index({"domain_suffix": expected_suffixes, "outbound": "direct"}),
+            )
+            self.assertLess(
+                tun_rr.index({"ip_cidr": ["185.143.234.5/32"], "outbound": "xhm-socks"}),
+                tun_rr.index({"ip_cidr": ["185.143.234.0/24"], "outbound": "direct"}),
+            )
+            # Overlapping CIDR (185.143.234.0/24) must NOT be excluded from TUN so 185.143.234.5 still enters TUN
+            self.assertNotIn("185.143.234.0/24", tun_cfg["inbounds"][0]["route_exclude_address"])
             if os.path.exists(xhm_core.SING_BOX_BIN):
                 tunp = os.path.join(self._tmpdir.name, "tun_bypass.json")
                 with open(tunp, "w", encoding="utf-8") as f:
@@ -904,43 +944,50 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
                 res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", tunp], capture_output=True, text=True, timeout=10)
                 self.assertEqual(res.returncode, 0, f"sing-box tun check failed: {res.stdout}\n{res.stderr}")
 
-            # Disabled state must preserve rules on disk while omitting bypass rules from generated configs
+            # Disabled state must preserve entries on disk while omitting rules from generated configs
             disabled = xhm_core.save_direct_bypass_config({"enabled": False})
             self.assertFalse(disabled["enabled"])
-            self.assertEqual(disabled["domains"], [".ir", ".ru", "digikala.com"])
+            self.assertEqual(disabled["domains"], [".ir", "digikala.com"])
+            self.assertEqual(disabled["proxy_domains"], ["special.ir"])
             self.assertEqual(xhm_core.get_active_direct_bypass(), ([], []))
             xray_off = xhm_core.build_xray_config(xray_ob, proxy_port=39850, api_port=39852)
             self.assertEqual(xray_off["dns"]["servers"][0]["domains"], ["localhost"])
             sb_off = xhm_core.build_singbox_run_config(hy2_raw, proxy_port=39850, api_port=39852)
             self.assertEqual(sb_off["dns"]["rules"][-1]["domain_suffix"], ["localhost", ".local", "local"])
             tun_off = xhm_core.build_singbox_tun_config(39850)
-            self.assertNotIn("185.143.234.0/24", tun_off["inbounds"][0]["route_exclude_address"])
+            self.assertEqual(tun_off["dns"]["rules"][0]["domain_suffix"], ["localhost", ".local", "local"])
 
     def test_direct_bypass_os_proxy_and_env_formatters(self):
         import xhm_win
 
         cfg = {
             "enabled": True,
-            "domains": [".ir", "digikala.com"],
-            "ips": ["185.143.234.0/24", "1.2.3.4/32"],
+            "entries": [
+                {"pattern": ".ir", "action": "direct", "enabled": True},
+                {"pattern": "special.ir", "action": "proxy", "enabled": True},
+                {"pattern": "digikala.com", "action": "direct", "enabled": True},
+                {"pattern": "185.143.234.0/24", "action": "direct", "enabled": True},
+                {"pattern": "1.2.3.4", "action": "direct", "enabled": True},
+                {"pattern": "185.143.234.5", "action": "proxy", "enabled": True},
+            ],
         }
         no_proxy = xhm_core.build_no_proxy_string(cfg)
-        self.assertIn(".ir", no_proxy)
+        # .ir & 185.143.234.0/24 are shadowed by proxy rules so browsers send them through XHM for per-domain routing
+        self.assertNotIn(",.ir", no_proxy)
+        self.assertNotIn("185.143.234.0/24", no_proxy)
         self.assertIn("digikala.com", no_proxy)
-        self.assertIn("185.143.234.0/24", no_proxy)
         self.assertIn(",1.2.3.4", no_proxy)
 
         gnome_hosts = xhm_core.build_gnome_ignore_hosts(cfg)
-        self.assertIn("'*.ir'", gnome_hosts)
+        self.assertNotIn("'*.ir'", gnome_hosts)
         self.assertIn("'digikala.com'", gnome_hosts)
         self.assertIn("'*.digikala.com'", gnome_hosts)
-        self.assertIn("'185.143.234.0/24'", gnome_hosts)
         self.assertIn("'1.2.3.4'", gnome_hosts)
 
         win_bypass = xhm_core.build_windows_bypass_list(cfg)
-        self.assertIn("*.ir", win_bypass)
+        self.assertNotIn("*.ir", win_bypass)
         self.assertIn("digikala.com;*.digikala.com", win_bypass)
-        self.assertIn("185.143.234.0/24;1.2.3.4;<local>", win_bypass)
+        self.assertIn("1.2.3.4;<local>", win_bypass)
 
         disabled_cfg = {"enabled": False, "domains": [".ir"], "ips": ["1.2.3.4/32"]}
         self.assertEqual(xhm_core.build_no_proxy_string(disabled_cfg), xhm_core.STANDARD_NO_PROXY)
@@ -2059,8 +2106,9 @@ class TestWebServerApi(_IsolatedXhmTestCase):
         self.assertEqual(st_code, 200)
         st_json = json.loads(st_body.decode("utf-8"))
         self.assertIn("direct_bypass", st_json)
-        self.assertTrue(st_json["direct_bypass"]["enabled"])
-        self.assertEqual(st_json["direct_bypass"]["domains"], [".ir"])
+        self.assertFalse(st_json["direct_bypass"]["enabled"])
+        self.assertEqual(st_json["direct_bypass"]["entries"], [])
+        self.assertEqual(st_json["direct_bypass"]["domains"], [])
 
         g_code, _, g_body = self._request("GET", "/api/direct-bypass")
         self.assertEqual(g_code, 200)
@@ -2071,7 +2119,7 @@ class TestWebServerApi(_IsolatedXhmTestCase):
         bad_code, _, bad_body = self._request(
             "POST",
             "/api/direct-bypass",
-            body={"enabled": True, "rules": ["invalid domain!"]},
+            body={"enabled": True, "entries": [{"pattern": "invalid domain!", "action": "direct"}]},
         )
         self.assertEqual(bad_code, 400)
         self.assertIn("Invalid direct bypass rule", bad_body.decode("utf-8"))
@@ -2085,13 +2133,22 @@ class TestWebServerApi(_IsolatedXhmTestCase):
             p_code, _, p_body = self._request(
                 "POST",
                 "/api/direct-bypass",
-                body={"enabled": True, "rules": [".ir", ".ru", "digikala.com", "185.143.234.0/24"]},
+                body={
+                    "enabled": True,
+                    "entries": [
+                        {"pattern": ".ir", "action": "direct", "enabled": True},
+                        {"pattern": "special.ir", "action": "proxy", "enabled": True},
+                        {"pattern": "digikala.com", "action": "direct", "enabled": True},
+                        {"pattern": "185.143.234.0/24", "action": "direct", "enabled": True},
+                    ],
+                },
             )
             self.assertEqual(p_code, 200)
             p_json = json.loads(p_body.decode("utf-8"))
             self.assertTrue(p_json["success"])
             self.assertTrue(p_json["reloaded"])
-            self.assertEqual(p_json["direct_bypass"]["domains"], [".ir", ".ru", "digikala.com"])
+            self.assertEqual(p_json["direct_bypass"]["domains"], [".ir", "digikala.com"])
+            self.assertEqual(p_json["direct_bypass"]["proxy_domains"], ["special.ir"])
             self.assertEqual(p_json["direct_bypass"]["ips"], ["185.143.234.0/24"])
             mock_start.assert_called_once_with(self.test_mgr.active_node)
             mock_sys_proxy.assert_called_once()
@@ -2424,7 +2481,8 @@ class TestWebUiAssets(unittest.TestCase):
         self.assertIn("dns_hosts", html)
         self.assertIn('id="swDirectBypass"', html)
         self.assertIn('id="btnOpenDirectBypass"', html)
-        self.assertIn('id="txtDirectBypassRules"', html)
+        self.assertIn('id="directBypassRowsList"', html)
+        self.assertIn("addDirectBypassRow", html)
         self.assertIn("direct_bypass", html)
         self.assertIn("saveDirectBypassModal", html)
         self.assertIn('id="swProxyChain"', html)
