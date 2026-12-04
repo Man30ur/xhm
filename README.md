@@ -9,6 +9,7 @@
   <a href="https://github.com/Man30ur/xhm/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Man30ur/xhm/ci.yml?branch=main&style=flat-square&label=CI%20(Linux%20%2B%20Windows)" alt="CI Status"></a>
   <img src="https://img.shields.io/badge/Platform-Linux%20%7C%20Windows%20x64-10b981?style=flat-square" alt="Platforms">
   <img src="https://img.shields.io/badge/Languages-EN%20%7C%20FA%20%7C%20RU%20%7C%20ZH-6366f1?style=flat-square" alt="Languages">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT License"></a>
 </p>
 
 <p align="center">
@@ -33,6 +34,10 @@
 
 <p align="center">
   <img src="docs/screenshots/gui-dashboard.png" alt="XHM GUI dashboard" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/proxy-chain.png" alt="XHM Multi-Hop Proxy Chain (Split Mode & Auto-Failover)" width="680">
 </p>
 
 <p align="center">
@@ -444,5 +449,5 @@ xhm update         # 拉取最新 Git 更新并同步本地文件
 ---
 
 ## Contributing & License
-Contributions, bug reports, and Pull Requests are welcome!  
-Use freely for personal projects.
+Contributions, bug reports, and Pull Requests are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md).  
+Released under the [MIT License](LICENSE).

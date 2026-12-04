@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a bug or unexpected behavior on Linux or Windows
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug! Please never paste private proxy links, passwords, or UUIDs.
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Ubuntu / Debian
+        - Fedora
+        - Arch Linux
+        - openSUSE
+        - Windows 11 (x64 Portable ZIP)
+        - Windows 10 / 11 (install.ps1)
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: XHM Version
+      description: Output of `xhm update --check` or version shown in the sidebar footer.
+      placeholder: v1.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component / Feature
+      options:
+        - Desktop GUI (xhm-gui)
+        - CLI / TUI (xhm)
+        - System Proxy
+        - TUN Mode (xhm-tun)
+        - Multi-Hop Proxy Chain / Auto-Failover
+        - Protocol Parser / Subscription
+        - Installer
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and steps to reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Logs (Optional)
+      description: Paste relevant lines from View Logs (Core or TUN), masking server IPs/UUIDs.
+      render: text

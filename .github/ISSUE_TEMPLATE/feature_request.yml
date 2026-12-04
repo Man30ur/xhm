@@ -1,0 +1,19 @@
+name: Feature Request
+description: Suggest an improvement, new protocol option, or UI enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem would this solve on Linux or Windows?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision the feature working in the GUI, CLI, or core engine.
+    validations:
+      required: true
