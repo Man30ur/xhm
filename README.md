@@ -19,7 +19,7 @@
 
 <p align="center">
   Desktop GUI (<code>xhm-gui</code>) · Terminal UI / CLI (<code>xhm</code>) · System Proxy · Full-System TUN (<code>xhm-tun</code>)<br>
-  Multi-Hop Proxy Chain (Split / Full) · Google Clean Exit Scanner · Auto-Failover<br>
+  Multi-Hop Proxy Chain (Split / Full · Auto / Direct / Chained) · Manual Routing Rules (Direct / Proxy) · Subscription Quota &amp; 1-Click Refresh<br>
   VLESS · VMess · Trojan · Shadowsocks · Hysteria2 · TUIC · WireGuard · SOCKS · HTTP · SSH
 </p>
 
@@ -59,7 +59,9 @@ It gives you a clean standalone Desktop Web GUI (`xhm-gui`), a full CLI (`xhm`),
 - **4-Language UI with Country Flag Picker:** Switch live between **English (`EN`)**, **فارسی (`FA`, RTL)**, **Русский (`RU`)**, and **中文 (`ZH`)**.
 - **Progressive Live Ping:** Click **Ping** once to test visible nodes concurrently and display each server's latency badge immediately as results arrive (click again to stop mid-scan).
 - **Separated Server Library & Bulk Cleanup:** Dedicated **My Servers**, **Community (Free)**, and **All** tabs plus multi-select mode (`Select Dead` / bulk deletion).
-- **Multi-Hop Proxy Chain (Split / Full) + Auto-Failover:** Keep your fastest primary server for normal traffic while routing geo-restricted sites (e.g., Google Gemini, ChatGPT, Claude, or custom domains) through a clean 2nd-hop Exit Node (`dialerProxy` / `detour`), complete with a **Google Region / Clean Exit Scanner** and **Auto-Failover** to backup nodes.
+- **Multi-Hop Proxy Chain (Split / Full) + Auto-Failover:** Keep your fastest primary server for normal traffic while routing geo-restricted sites (e.g., Google Gemini, ChatGPT, Claude, or custom domains) through a clean 2nd-hop Exit Node (`dialerProxy` / `detour`) with selectable **Auto (Smart) / Direct (Parallel) / Chained** exit dialing, a **Google Region / Clean Exit Scanner**, and **Auto-Failover** to backup nodes.
+- **Manual Routing Rules (Direct / Proxy):** Disabled and empty by default (no automatic bypass); manually add domains, country suffixes (`.ir`, `.ru`, `.cn`), or IP/CIDR ranges and choose per-rule whether each destination bypasses the proxy (**Direct**) or routes through your active config (**Proxy**), applied across Xray, Sing-box, TUN, OS System Proxy (`ignore-hosts` / `ProxyOverride`), and `NO_PROXY`.
+- **1-Click Subscription Refresh & Quota/Expiry Bars:** Instant toolbar **Refresh** button plus automatic `Subscription-Userinfo` & `Profile-Title` header parsing showing color-coded traffic usage and expiration countdown bars.
 - **Built-in DNS Hosts Overrides:** Local domain mapping presets for quick routing customization.
 - **Full-System TUN Mode (`xhm-tun`):** Passwordless `cap_net_admin` + `systemd-resolved` integration on Linux; native `wintun.dll` support on Windows.
 - **LAN Sharing, Analytics & QR Share:** Expose local SOCKS/HTTP ports safely to LAN devices, inspect hourly/monthly traffic usage in SQLite, copy terminal proxy env scripts (`.sh` / `.ps1`), and share configs via QR code.
@@ -143,42 +145,47 @@ xhm update         # Safely pull clean Git updates & sync local files
 ---
 
 <a id="persian"></a>
-<div dir="rtl">
+<div dir="rtl" align="right">
 
-## 🇮🇷 فارسی
+<h2 dir="rtl" align="right">🇮🇷 فارسی</h2>
 
-### معرفی پروژه
-**XHM** یک کلاینت و مدیر پروکسی و VPN سریع، سبک و کراس‌پلتفرم بر پایه هسته‌های **Xray-core** و **sing-box** برای **لینوکس** و **ویندوز (۶۴ بیتی)** است.  
+<h3 dir="rtl" align="right">معرفی پروژه</h3>
+
+برنامه **XHM** یک کلاینت و مدیر پروکسی و VPN سریع، سبک و کراس‌پلتفرم بر پایه هسته‌های **Xray-core** و **sing-box** برای **لینوکس** و **ویندوز (۶۴ بیتی)** است.  
 این برنامه شامل رابط گرافیکی دسکتاپ مستقل (`xhm-gui`)، رابط خط فرمان (`xhm`)، اتصال خودکار به **System Proxy** سیستم‌عامل و حالت کامل **TUN** (`xhm-tun`) بدون نیاز به ابزارهای سنگین مبتنی بر Electron است.
 
-### امکانات کلیدی
+<h3 dir="rtl" align="right">امکانات کلیدی</h3>
+
 - **کراس‌پلتفرم واقعی (لینوکس و ویندوز ۱۰/۱۱ x64):** یک کدبیس یکپارچه با قابلیت‌های یکسان روی اوبونتو/دبیان، فدورا، آرچ، اوپن‌سوزه و ویندوز.
-- **پشتیبانی گسترده از پروتکل‌ها:** `VLESS` (Reality/TLS/WS/gRPC/SplitHTTP/HTTPUpgrade)، `VMess`، `Trojan`، `Shadowsocks`، `Hysteria2`، `TUIC`، `WireGuard`، `SOCKS`، `HTTP` و `SSH` (`ssh://`، `npvt-ssh://`).
+- **پشتیبانی گسترده از پروتکل‌ها:** انواع کانفیگ‌های `VLESS` (با Reality/TLS/WS/gRPC/SplitHTTP/HTTPUpgrade)، `VMess`، `Trojan`، `Shadowsocks`، `Hysteria2`، `TUIC`، `WireGuard`، `SOCKS`، `HTTP` و `SSH` (`ssh://` و `npvt-ssh://`).
 - **رابط کاربری ۴ زبانه با پرچم کشورها:** تغییر آنی بین **English (`EN`)**، **فارسی (`FA` با چیدمان راست‌به‌چپ RTL)**، **Русский (`RU`)** و **中文 (`ZH`)**.
 - **پینگ زنده و لحظه‌ای (Progressive Ping):** با زدن دکمه پینگ، سرورهای لیست به‌صورت موازی تست شده و نتیجه هر سرور همان لحظه روی کارت نمایش داده می‌شود (با امکان توقف در میان اسکن).
 - **تفکیک سرورهای شخصی و رایگان عمومی + حذف گروهی:** تب‌های مجزای **سرورهای من (`My Servers`)**، **رایگان عمومی (`Community`)** و **همه (`All`)** به‌همراه انتخاب چندتایی و حذف سریع سرورهای قطع‌شده (`Select Dead`).
-- **پروکسی زنجیره‌ای دوپله‌ای (Proxy Chain) + Failover خودکار:** سرور اصلی پرسرعت شما برای کل اینترنت حفظ می‌شود و فقط سایت‌های محدودشده (مثل Gemini، ChatGPT، Claude یا دامنه‌های دلخواه) در حالت **Split** از سرور دوم تمیز رد می‌شوند؛ همراه با **اسکنر خودکار خروجی تمیز گوگل** و **جایگزینی خودکار (Auto-Failover)** در صورت افت سرور دوم.
+- **بروزرسانی یک‌کلیکی سابسکریپشن + نوار حجم و انقضا:** دکمه **رفرش (`Refresh`)** در نوار بالایی همراه با خواندن خودکار هدرهای استاندارد `Subscription-Userinfo` و `Profile-Title` برای نمایش میزان حجم مصرفی، حجم باقی‌مانده و روزهای مانده تا انقضای سابسکریپشن.
+- **قوانین دستی مسیریابی (مستقیم / عبور از کانفیگ):** در حالت پیش‌فرض کاملاً **خاموش و خالی** است (هیچ سایتی خودکار بای‌پس نمی‌شود)؛ خود کاربر می‌تواند به‌صورت دستی دامنه، پسوند کشوری (`.ir`، `.ru`، `.cn`) یا IP/CIDR اضافه کند و برای هر سطر مشخص نماید که **مستقیم (بدون پروکسی)** باز شود یا **از کانفیگ (پروکسی)** عبور کند. این قوانین هم‌زمان در **Xray**، **Sing-box**، **TUN**، پروکسی سیستم و `NO_PROXY` اعمال می‌شوند.
+- **پروکسی زنجیره‌ای دوپله‌ای (Proxy Chain) + Failover خودکار:** سرور اصلی پرسرعت شما حفظ می‌شود و فقط سایت‌های محدودشده (مثل Gemini، ChatGPT، Claude یا دامنه‌های دلخواه) در حالت **Split** از سرور دوم تمیز رد می‌شوند؛ با قابلیت انتخاب مسیر اتصال سرور دوم (**Auto / Direct / Chained**)، **اسکنر خودکار خروجی تمیز گوگل** و **جایگزینی خودکار (Auto-Failover)**.
 - **تنظیمات داخلی DNS Hosts:** نگاشت سریع دامنه‌ها بدون نیاز به دستکاری دستی فایل‌های سیستم.
 - **حالت TUN سراسری (`xhm-tun`):** بدون نیاز به وارد کردن پسورد تکراری روی لینوکس (`cap_net_admin` + `systemd-resolved`) و با درایور بومی `wintun.dll` در ویندوز.
 - **اشتراک شبکه محلی (LAN)، آمار مصرف و QR:** اشتراک‌گذاری امن پورت‌ها برای موبایل و دستگاه‌های شبکه، ثبت ساعتی/ماهانه مصرف ترافیک در SQLite، کپی دستور پروکسی ترمینال (`.sh` / `.ps1`) و اشتراک‌گذاری با کد QR.
 
-### معماری و پورت‌های پیش‌فرض
+<h3 dir="rtl" align="right">معماری و پورت‌های پیش‌فرض</h3>
 
 | بخش | آدرس / رابط پیش‌فرض | کاربرد |
-|---|---|---|
+|---:|---:|---:|
 | رابط وب و API محلی | `http://127.0.0.1:18501` | سرور مدیریت محلی (فقط روی localhost) |
 | ورودی SOCKS5 | `127.0.0.1:10850` (در LAN Sharing روی `0.0.0.0`) | پروکسی SOCKS5 برای برنامه‌ها و ترمینال |
 | ورودی HTTP | `127.0.0.1:10851` (در LAN Sharing روی `0.0.0.0`) | پروکسی HTTP/HTTPS و System Proxy سیستم‌عامل |
 | رابط TUN سراسری | `xhm-tun` (`sing-box`) | تانل تمام ترافیک سیستم با `auto_route` |
 
-### دانلود و نصب — ویندوز (x64)
+<h3 dir="rtl" align="right">دانلود و نصب — ویندوز (x64)</h3>
 
 **روش اول — نسخه پرتابل (پیشنهادی، بدون نیاز به نصب هیچ پیش‌نیازی):**
-> شامل Python 3.12 Embeddable، `xray.exe`، `sing-box.exe` و `wintun.dll` آماده اجراست.
 
-۱. فایل **`XHM-Windows-x64-Portable.zip`** را از صفحه [**GitHub Releases**](https://github.com/Man30ur/xhm/releases/latest) دانلود و در پوشه‌ای اکسترکت کنید.  
-۲. برای اجرای برنامه روی **`Start-XHM.vbs`** دابل‌کلیک کنید (بدون نمایش پنجره مشکی کنسول).  
-۳. *(اختیاری برای حالت TUN)* زمانی که به TUN سراسری نیاز دارید، **`Run-as-Admin-for-TUN.cmd`** را با دسترسی Administrator اجرا کنید.
+> شامل پایتون آماده (`Python 3.12 Embeddable`)، هسته‌های `xray.exe` و `sing-box.exe` و درایور `wintun.dll` برای اجرای مستقیم است.
+
+1. فایل **`XHM-Windows-x64-Portable.zip`** را از صفحه [**GitHub Releases**](https://github.com/Man30ur/xhm/releases/latest) دانلود و در پوشه‌ای اکسترکت کنید.
+2. برای اجرای برنامه روی **`Start-XHM.vbs`** دابل‌کلیک کنید (بدون نمایش پنجره مشکی کنسول).
+3. &rlm;*(اختیاری برای حالت TUN)* زمانی که به TUN سراسری نیاز دارید، **`Run-as-Admin-for-TUN.cmd`** را با دسترسی Administrator اجرا کنید.
 
 **روش دوم — نصب تک‌خطی با PowerShell (نیازمند پایتون ۳.۸+):**
 
@@ -188,11 +195,11 @@ xhm update         # Safely pull clean Git updates & sync local files
 irm https://raw.githubusercontent.com/Man30ur/xhm/main/install.ps1 | iex
 ```
 
-<div dir="rtl">
+<div dir="rtl" align="right">
 
 این دستور XHM را در `%LOCALAPPDATA%\xhm` نصب کرده، هسته‌های `xray.exe`، `sing-box.exe` و `wintun.dll` را دانلود می‌کند، دستورات `xhm` و `xhm-gui` را به `PATH` اضافه کرده و میانبر دسکتاپ و استارت‌منو می‌سازد.
 
-### دانلود و نصب — لینوکس
+<h3 dir="rtl" align="right">دانلود و نصب — لینوکس</h3>
 
 پشتیبانی از **Ubuntu/Debian**، **Fedora**، **Arch** و **openSUSE** (یا دانلود آرشیو **`XHM-Linux-x64.tar.gz`** از [**GitHub Releases**](https://github.com/Man30ur/xhm/releases/latest)).
 
@@ -204,7 +211,7 @@ irm https://raw.githubusercontent.com/Man30ur/xhm/main/install.ps1 | iex
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/Man30ur/xhm/main/install.sh)"
 ```
 
-<div dir="rtl">
+<div dir="rtl" align="right">
 
 **روش دوم — کلون مخزن و نصب:**
 
@@ -214,7 +221,7 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/Man30ur/xhm/main/install
 git clone https://github.com/Man30ur/xhm.git && ./xhm/install.sh
 ```
 
-<div dir="rtl">
+<div dir="rtl" align="right">
 
 پرچم‌های اختیاری نصب‌کننده لینوکس:
 
@@ -226,15 +233,16 @@ git clone https://github.com/Man30ur/xhm.git && ./xhm/install.sh
 ./install.sh --user-only          # نصب فقط در ~/.local بدون تغییر /usr/local/bin
 ```
 
-<div dir="rtl">
+<div dir="rtl" align="right">
 
-### راهنمای سریع پروکسی زنجیره‌ای (Split Mode و Auto-Failover)
-۱. ابتدا به سریع‌ترین سرور اصلی خود وصل شوید (مثلاً SSH یا VLESS پرسرعت).  
-۲. از منوی کناری بخش **پروکسی زنجیره‌ای (`Proxy Chain`)** را باز کرده و حالت **تفکیکی (`Split Mode`)** را انتخاب کنید تا فقط سایت‌های لیست‌شده (Gemini، ChatGPT، Claude و...) از سرور دوم عبور کنند.  
-۳. دکمه **پیدا کردن خروجی تمیز (`Auto-Find Clean Exit`)** را بزنید تا سرورهای شما از پشت تانل اصلی برای تشخیص منطقه گوگل (`Country version`) بررسی شوند.  
-۴. گزینه **جایگزینی خودکار (`Auto-Failover`)** را روشن بگذارید تا اگر سرور دوم قطع شد، برنامه خودکار سراغ نود پشتیبان سالم بعدی برود.
+<h3 dir="rtl" align="right">راهنمای سریع پروکسی زنجیره‌ای (Split Mode و Auto-Failover)</h3>
 
-### مرجع دستورات ترمینال (CLI)
+1. ابتدا به سریع‌ترین سرور اصلی خود وصل شوید (مثلاً SSH یا VLESS پرسرعت).
+2. از منوی کناری بخش **پروکسی زنجیره‌ای (`Proxy Chain`)** را باز کرده و حالت **تفکیکی (`Split Mode`)** را انتخاب کنید تا فقط سایت‌های لیست‌شده (Gemini، ChatGPT، Claude و...) از سرور دوم عبور کنند.
+3. دکمه **پیدا کردن خروجی تمیز (`Auto-Find Clean Exit`)** را بزنید تا سرورهای شما از پشت تانل اصلی برای تشخیص منطقه گوگل (`Country version`) بررسی شوند (در حالت پیش‌فرض `Auto (Smart)` مسیر اتصال سرور دوم خودکار تنظیم می‌شود).
+4. گزینه **جایگزینی خودکار (`Auto-Failover`)** را روشن بگذارید تا اگر سرور دوم قطع شد، برنامه خودکار سراغ نود پشتیبان سالم بعدی برود.
+
+<h3 dir="rtl" align="right">مرجع دستورات ترمینال (CLI)</h3>
 
 </div>
 
@@ -257,9 +265,10 @@ xhm update --check # بررسی وجود نسخه جدید در گیت‌هاب
 xhm update         # دریافت امن آپدیت از گیت و همگام‌سازی فایل‌ها
 ```
 
-<div dir="rtl">
+<div dir="rtl" align="right">
 
-### نکات امنیتی و کاربردی
+<h3 dir="rtl" align="right">نکات امنیتی و کاربردی</h3>
+
 - همیشه **قبل از روشن کردن حالت TUN** به یک سرور متصل شوید.
 - تمام کانفیگ‌های شخصی، سابسکریپشن‌ها، رمزها و تاریخچه ترافیک فقط روی سیستم شما ذخیره می‌شوند و وارد گیت نمی‌شوند.
 - منابع رایگان عمومی متعلق به اشخاص ثالث هستند؛ اکیداً توصیه می‌شود فقط برای دامنه‌های فیلترشده (مثل هوش مصنوعی) در حالت **Split** از آن‌ها استفاده کرده و هرگز وارد حساب‌های بانکی نشوید.
@@ -281,7 +290,9 @@ xhm update         # دریافت امن آپدیت از گیت و همگام‌
 - **4-язычный интерфейс с флагами стран:** Мгновенное переключение между **English (`EN`)**, **فارسی (`FA`, RTL)**, **Русский (`RU`)** и **中文 (`ZH`)**.
 - **Живой прогрессивный пинг:** При нажатии **Пинг** серверы проверяются параллельно, а задержка на каждой карточке обновляется мгновенно по мере готовности (повторный клик останавливает сканирование).
 - **Раздельные вкладки серверов и массовое удаление:** Вкладки **Мои серверы**, **Бесплатные (Общие)** и **Все**, а также режим массового выбора (`Выбрать недоступные` и групповое удаление).
-- **Многоскачковая цепочка прокси (Split / Full) + Auto-Failover:** Сохраняйте быстрый основной сервер для обычного трафика и направляйте ограниченные сайты (Gemini, ChatGPT, Claude или свои домены) через чистый 2-й выходной узел (`dialerProxy` / `detour`), со сканером региона Google и автоматическим переключением на резервный узел.
+- **Многоскачковая цепочка прокси (Split / Full) + Auto-Failover:** Сохраняйте быстрый основной сервер для обычного трафика и направляйте ограниченные сайты (Gemini, ChatGPT, Claude или свои домены) через чистый 2-й выходной узел (`dialerProxy` / `detour`) с выбором пути подключения (**Auto / Direct / Chained**), сканером региона Google и автоматическим переключением на резервный узел.
+- **Ручные правила маршрутизации (Напрямую / Прокси):** По умолчанию выключены и пусты (автоматического обхода нет); вручную добавляйте домены, зоны (`.ir`, `.ru`, `.cn`) или IP/CIDR и задавайте для каждого правила режим **Напрямую (обход)** или **Через прокси** — работает одновременно в Xray, Sing-box, TUN, системном прокси и `NO_PROXY`.
+- **Обновление подписок в 1 клик + лимиты и срок действия:** Кнопка быстрого обновления **Refresh** на панели и автоматический разбор заголовков `Subscription-Userinfo` и `Profile-Title` с индикаторами трафика и оставшихся дней.
 - **Переопределение DNS Hosts:** Встроенные пресеты сопоставления доменов.
 - **Полносистемный режим TUN (`xhm-tun`):** Работа без ввода пароля на Linux (`cap_net_admin` + `systemd-resolved`) и нативный драйвер `wintun.dll` на Windows.
 - **Доступ по LAN, аналитика и QR:** Раздача локальных портов SOCKS/HTTP в локальную сеть, статистика трафика в SQLite, копирование команд терминала (`.sh` / `.ps1`) и экспорт через QR-код.
@@ -371,7 +382,9 @@ xhm update         # Безопасно обновить из Git и синхр�
 - **国旗图标四语界面：** 支持 **English (`EN`)**、**فارسی (`FA`, RTL)**、**Русский (`RU`)** 和 **中文 (`ZH`)** 即时切换。
 - **实时渐进测速（Live Ping）：** 点击测速后并发测试当前列表节点，每个节点的延迟结果会**即时显示**在对应卡片上（再次点击可随时中止测速）。
 - **节点分组与批量清理：** 独立区分 **我的节点 (`My Servers`)**、**免费公共节点 (`Community`)** 与 **全部** 标签页，支持多选、一键选中超时节点与批量删除。
-- **链式代理（分流 / 全局双跳）与自动故障切换：** 保持高速主节点承载日常流量，仅将受限域名（如 Gemini、ChatGPT、Claude 或自定义域名）通过纯净的第二跳出口节点转发（`dialerProxy` / `detour`），内置 **Google 地区清洁度扫描器**与 **Auto-Failover 自动故障切换**。
+- **链式代理（分流 / 全局双跳）与自动故障切换：** 保持高速主节点承载日常流量，仅将受限域名（如 Gemini、ChatGPT、Claude 或自定义域名）通过纯净的第二跳出口节点转发（`dialerProxy` / `detour`），支持 **自动 (Auto) / 直连分流 (Direct) / 链式穿透 (Chained)** 三种二跳连接路径，内置 **Google 地区清洁度扫描器**与 **Auto-Failover 自动故障切换**。
+- **手动路由规则（直连 / 走代理）：** 默认关闭且为空（无自动绕过）；用户可手动添加域名、国家后缀（`.ir`、`.ru`、`.cn`）或 IP/CIDR，并为每条规则单独指定**直连绕过（Direct）**或**强制走代理（Proxy）**，规则同时生效于 Xray、Sing-box、TUN、系统代理与 `NO_PROXY`。
+- **一键刷新订阅与流量/到期进度条：** 顶部工具栏一键 **刷新 (`Refresh`)**，自动解析 `Subscription-Userinfo` 与 `Profile-Title` 响应头，直观展示流量使用进度与到期倒计时。
 - **内置 DNS Hosts 覆盖：** 支持常用域名解析映射预设。
 - **全局 TUN 模式（`xhm-tun`）：** Linux 支持免密 `cap_net_admin` 与 `systemd-resolved`；Windows 原生集成 `wintun.dll`。
 - **局域网共享、流量统计与二维码分享：** 支持局域网设备接入本地 SOCKS/HTTP 端口、SQLite 小时/月度流量统计、复制终端代理脚本（`.sh` / `.ps1`）及二维码分享配置。
