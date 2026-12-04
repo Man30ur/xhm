@@ -104,6 +104,7 @@ INSTALL_META_FILE = os.path.join(XHM_DATA_DIR, "install_meta.json")
 UPDATE_CACHE_FILE = os.path.join(XHM_DATA_DIR, "update_cache.json")
 DNS_HOSTS_FILE = os.path.join(XHM_DATA_DIR, "dns_hosts.json")
 PROXY_CHAIN_FILE = os.path.join(XHM_DATA_DIR, "proxy_chain.json")
+DIRECT_BYPASS_FILE = os.path.join(XHM_DATA_DIR, "direct_bypass.json")
 DEFAULT_REPO_URL = "https://github.com/Man30ur/xhm.git"
 
 PROXY_CHAIN_PRESETS = {
@@ -220,6 +221,13 @@ DEFAULT_DNS_HOSTS_PRESETS = [
         "note": "Gemini legacy redirect",
     },
 ]
+
+DEFAULT_DIRECT_BYPASS_DOMAINS = [".ir"]
+DIRECT_BYPASS_PRESETS = {
+    "ir": {"label": "Iran (.ir)", "domains": [".ir"]},
+    "ru": {"label": "Russia (.ru)", "domains": [".ru"]},
+    "cn": {"label": "China (.cn)", "domains": [".cn"]},
+}
 
 RUNTIME_DIR = _DEFAULT_RUNTIME_DIR
 STATE_FILE = os.path.join(RUNTIME_DIR, "state.json")
@@ -414,6 +422,75 @@ STANDARD_NO_PROXY = "localhost,127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.
 STANDARD_IGNORE_HOSTS = "['localhost', '127.0.0.0/8', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '*.local']"
 
 
+def _dedup_preserve(items: List[str]) -> List[str]:
+    seen = set()
+    out: List[str] = []
+    for item in items:
+        if item and item not in seen:
+            seen.add(item)
+            out.append(item)
+    return out
+
+
+def _format_ip_for_os_bypass(cidr: str) -> str:
+    val = str(cidr or "").strip()
+    if val.endswith("/32"):
+        return val[:-3]
+    if val.endswith("/128"):
+        return val[:-4]
+    return val
+
+
+def build_no_proxy_string(direct_bypass: Optional[dict] = None) -> str:
+    """Build comma-separated NO_PROXY / no_proxy string merging user direct bypass rules."""
+    bypass_domains, bypass_ips = get_active_direct_bypass(direct_bypass)
+    items = [p.strip() for p in STANDARD_NO_PROXY.split(",") if p.strip()]
+    items.extend(bypass_domains)
+    items.extend(_format_ip_for_os_bypass(ip) for ip in bypass_ips)
+    return ",".join(_dedup_preserve(items))
+
+
+def build_gnome_ignore_hosts(direct_bypass: Optional[dict] = None) -> str:
+    """Build GNOME gsettings ignore-hosts list literal merging user direct bypass rules."""
+    bypass_domains, bypass_ips = get_active_direct_bypass(direct_bypass)
+    items = [
+        "localhost",
+        "127.0.0.0/8",
+        "::1",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "*.local",
+    ]
+    for dom in bypass_domains:
+        if dom.startswith("."):
+            items.append(f"*{dom}")
+        else:
+            items.append(dom)
+            items.append(f"*.{dom}")
+    for ip in bypass_ips:
+        items.append(_format_ip_for_os_bypass(ip))
+    return "[" + ", ".join(f"'{h}'" for h in _dedup_preserve(items)) + "]"
+
+
+def build_windows_bypass_list(direct_bypass: Optional[dict] = None) -> str:
+    """Build semicolon-delimited Windows ProxyOverride string merging user direct bypass rules."""
+    bypass_domains, bypass_ips = get_active_direct_bypass(direct_bypass)
+    base_raw = _get_win().WINDOWS_BYPASS_LIST if hasattr(_get_win(), "WINDOWS_BYPASS_LIST") else "localhost;127.*;10.*;192.168.*;<local>"
+    items = [p.strip() for p in base_raw.split(";") if p.strip() and p.strip() != "<local>"]
+    for dom in bypass_domains:
+        if dom.startswith("."):
+            items.append(f"*{dom}")
+        else:
+            items.append(dom)
+            items.append(f"*.{dom}")
+    for ip in bypass_ips:
+        items.append(_format_ip_for_os_bypass(ip))
+    deduped = _dedup_preserve(items)
+    deduped.append("<local>")
+    return ";".join(deduped)
+
+
 def get_current_gnome_proxy() -> dict:
     """Read current OS system proxy configuration (GNOME on Linux, Internet Settings on Windows)."""
     if IS_WINDOWS:
@@ -436,9 +513,10 @@ def get_current_gnome_proxy() -> dict:
 
 
 def _write_proxy_env_script(enable: bool, socks_port: int, http_port: int):
-    """Write proxy_env.sh (Linux/macOS) or proxy_env.ps1 (Windows) with standard no_proxy."""
+    """Write proxy_env.sh (Linux/macOS) or proxy_env.ps1 (Windows) with standard + user no_proxy."""
+    no_proxy_val = build_no_proxy_string()
     if IS_WINDOWS:
-        _get_win().write_windows_proxy_env_script(ENV_SCRIPT_FILE, enable, socks_port, http_port, STANDARD_NO_PROXY)
+        _get_win().write_windows_proxy_env_script(ENV_SCRIPT_FILE, enable, socks_port, http_port, no_proxy_val)
         return
     ports_pattern = "|".join(
         f"*:{p}*" for p in sorted({10850, 10851, int(socks_port), int(http_port)})
@@ -488,8 +566,8 @@ _xhm_clear_xhm_proxy() {{
 
 if _xhm_tun_default; then
   _xhm_clear_xhm_proxy
-  export no_proxy="{STANDARD_NO_PROXY}"
-  export NO_PROXY="{STANDARD_NO_PROXY}"
+  export no_proxy="{no_proxy_val}"
+  export NO_PROXY="{no_proxy_val}"
 elif _xhm_port_open "$_XHM_HTTP_PORT" || _xhm_port_open "$_XHM_SOCKS_PORT"; then
   export http_proxy="http://127.0.0.1:${{_XHM_HTTP_PORT}}"
   export https_proxy="http://127.0.0.1:${{_XHM_HTTP_PORT}}"
@@ -497,12 +575,12 @@ elif _xhm_port_open "$_XHM_HTTP_PORT" || _xhm_port_open "$_XHM_SOCKS_PORT"; then
   export HTTPS_PROXY="$https_proxy"
   export all_proxy="socks5://127.0.0.1:${{_XHM_SOCKS_PORT}}"
   export ALL_PROXY="$all_proxy"
-  export no_proxy="{STANDARD_NO_PROXY}"
-  export NO_PROXY="{STANDARD_NO_PROXY}"
+  export no_proxy="{no_proxy_val}"
+  export NO_PROXY="{no_proxy_val}"
 else
   _xhm_clear_xhm_proxy
-  export no_proxy="{STANDARD_NO_PROXY}"
-  export NO_PROXY="{STANDARD_NO_PROXY}"
+  export no_proxy="{no_proxy_val}"
+  export NO_PROXY="{no_proxy_val}"
 fi
 unset -f _xhm_port_open _xhm_tun_default _xhm_clear_xhm_proxy 2>/dev/null || true
 unset _XHM_SOCKS_PORT _XHM_HTTP_PORT
@@ -521,8 +599,8 @@ _xhm_clear_xhm_proxy() {{
 }}
 _xhm_clear_xhm_proxy
 unset -f _xhm_clear_xhm_proxy 2>/dev/null || true
-export no_proxy="{STANDARD_NO_PROXY}"
-export NO_PROXY="{STANDARD_NO_PROXY}"
+export no_proxy="{no_proxy_val}"
+export NO_PROXY="{no_proxy_val}"
 """
     os.makedirs(os.path.dirname(ENV_SCRIPT_FILE) or ".", exist_ok=True)
     with open(ENV_SCRIPT_FILE, "w", encoding="utf-8") as f:
@@ -569,6 +647,7 @@ def set_gnome_proxy(enable: bool, port: int = DEFAULT_PROXY_PORT, http_port: Opt
                 saved_proxy_file=SAVED_SYSTEM_PROXY_FILE,
                 verify_http_fn=verify_http_proxy_live,
                 is_port_in_use_fn=is_port_in_use,
+                bypass_list=build_windows_bypass_list(),
             )
             _write_proxy_env_script(enable, port, h_port)
         except Exception:
@@ -576,7 +655,7 @@ def set_gnome_proxy(enable: bool, port: int = DEFAULT_PROXY_PORT, http_port: Opt
         return
     try:
         if enable:
-            subprocess.run(["gsettings", "set", "org.gnome.system.proxy", "ignore-hosts", STANDARD_IGNORE_HOSTS], check=False)
+            subprocess.run(["gsettings", "set", "org.gnome.system.proxy", "ignore-hosts", build_gnome_ignore_hosts()], check=False)
             current = get_current_gnome_proxy()
             if current.get("mode") == "manual":
                 curr_h_port = _parse_positive_port(current.get("http_port"))
@@ -1150,11 +1229,17 @@ def _has_ipv6_enabled() -> bool:
         return False
 
 
-def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None) -> dict:
+def build_singbox_tun_config(
+    proxy_port: int,
+    active_node: Optional[dict] = None,
+    direct_bypass: Optional[dict] = None,
+) -> dict:
     """Build self-contained sing-box TUN config routing system traffic via active XHM core."""
     _, phys_iface = get_physical_interface()
     is_ssh = str((active_node or {}).get("type") or "").lower() == "ssh"
     ipv6_enabled = False if is_ssh else _has_ipv6_enabled()
+    bypass_domains, bypass_ips = get_active_direct_bypass(direct_bypass)
+    sb_direct_suffixes = _dedup_preserve(list(bypass_domains) + ["localhost", ".local", "local"])
     exclude_cidrs = [
         "127.0.0.0/8",
         "10.0.0.0/8",
@@ -1168,6 +1253,9 @@ def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None
         for cidr in _resolve_server_cidrs(str(active_node.get("server") or "")):
             if cidr not in exclude_cidrs:
                 exclude_cidrs.append(cidr)
+    for cidr in bypass_ips:
+        if (":" not in cidr or ipv6_enabled) and cidr not in exclude_cidrs:
+            exclude_cidrs.append(cidr)
 
     direct_ob = {"type": "direct", "tag": "direct"}
     if phys_iface:
@@ -1195,6 +1283,15 @@ def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None
         }
     )
 
+    route_rules = [
+        {"action": "sniff"},
+        {"protocol": "dns", "action": "hijack-dns"},
+        {"ip_is_private": True, "outbound": "direct-local"},
+        {"domain_suffix": sb_direct_suffixes, "outbound": "direct"},
+    ]
+    if bypass_ips:
+        route_rules.append({"ip_cidr": list(bypass_ips), "outbound": "direct"})
+
     return {
         "log": {"level": "warn"},
         "dns": {
@@ -1210,7 +1307,7 @@ def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None
             ],
             "rules": [
                 {
-                    "domain_suffix": [".ir", "localhost", ".local", "local"],
+                    "domain_suffix": sb_direct_suffixes,
                     "server": "dns-direct",
                 },
             ],
@@ -1244,12 +1341,7 @@ def build_singbox_tun_config(proxy_port: int, active_node: Optional[dict] = None
         ],
         "route": {
             "default_domain_resolver": "dns-direct",
-            "rules": [
-                {"action": "sniff"},
-                {"protocol": "dns", "action": "hijack-dns"},
-                {"ip_is_private": True, "outbound": "direct-local"},
-                {"domain_suffix": [".ir", "localhost", ".local", "local"], "outbound": "direct"},
-            ],
+            "rules": route_rules,
             "final": "xhm-socks",
             "auto_detect_interface": True,
         },
@@ -3344,6 +3436,187 @@ def get_active_dns_hosts_map() -> Dict[str, str]:
     }
 
 
+_DIRECT_BYPASS_SUFFIX_RE = re.compile(
+    r"^\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$"
+)
+_DIRECT_BYPASS_DOMAIN_RE = re.compile(
+    r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$"
+)
+_MAX_DIRECT_BYPASS_RULES = 500
+
+
+def _parse_direct_bypass_token(raw: str) -> Tuple[str, str]:
+    """Validate and classify a single bypass rule into ('domain', val) or ('ip', cidr)."""
+    tok = str(raw or "").strip()
+    if not tok:
+        raise ValueError("Direct bypass rule cannot be empty.")
+
+    ip_candidate = tok[1:-1].strip() if (tok.startswith("[") and tok.endswith("]")) else tok
+    try:
+        net = ipaddress.ip_network(ip_candidate, strict=False)
+        return ("ip", str(net))
+    except ValueError:
+        pass
+
+    cleaned = tok.lower()
+    if "://" in cleaned:
+        parsed = urllib.parse.urlparse(cleaned)
+        cleaned = parsed.hostname or parsed.netloc or cleaned
+    else:
+        # Reject malformed CIDRs such as 192.168.1.0/99 rather than truncating at '/'
+        if "/" in cleaned and not cleaned.startswith("."):
+            before_slash = cleaned.split("/", 1)[0]
+            if _is_ip_literal(before_slash) or all(ch.isdigit() or ch == "." for ch in before_slash):
+                raise ValueError(
+                    f"Invalid IP/CIDR direct bypass rule: {raw!r}."
+                )
+        for sep in ("/", "?", "#"):
+            if sep in cleaned:
+                cleaned = cleaned.split(sep, 1)[0]
+        if ":" in cleaned:
+            host_part, port_part = cleaned.rsplit(":", 1)
+            if port_part.isdigit():
+                cleaned = host_part
+    cleaned = cleaned.strip().rstrip(".")
+
+    if cleaned.startswith("*."):
+        rest = cleaned[2:]
+        cleaned = rest if "." in rest else f".{rest}"
+    elif cleaned.startswith("*"):
+        cleaned = cleaned.lstrip("*")
+
+    if not cleaned or len(cleaned) > 253:
+        raise ValueError(
+            f"Invalid direct bypass rule: {raw!r}. Use a suffix (.ir), domain (example.com), or IP/CIDR (1.2.3.0/24)."
+        )
+
+    tld = cleaned.rsplit(".", 1)[-1]
+    has_alpha_tld = any("a" <= ch <= "z" for ch in tld)
+    if has_alpha_tld and (_DIRECT_BYPASS_SUFFIX_RE.match(cleaned) or _DIRECT_BYPASS_DOMAIN_RE.match(cleaned)):
+        return ("domain", cleaned)
+
+    raise ValueError(
+        f"Invalid direct bypass rule: {raw!r}. Use a suffix (.ir), domain (example.com), or IP/CIDR (1.2.3.0/24)."
+    )
+
+
+def _split_direct_bypass_rules_input(raw_rules) -> List[str]:
+    if isinstance(raw_rules, str):
+        tokens: List[str] = []
+        for line in raw_rules.splitlines():
+            stripped_line = line.strip()
+            if not stripped_line or stripped_line.startswith("#"):
+                continue
+            for part in re.split(r"[,;]+", stripped_line):
+                p = part.strip()
+                if p and not p.startswith("#"):
+                    tokens.append(p)
+        return tokens
+    if isinstance(raw_rules, list):
+        tokens = []
+        for item in raw_rules:
+            s = str(item or "").strip()
+            if s and not s.startswith("#"):
+                tokens.append(s)
+        return tokens
+    raise ValueError("'rules' must be a list or newline-separated string")
+
+
+def normalize_direct_bypass_config(raw_cfg: Optional[dict]) -> dict:
+    """Validate and normalize Direct Bypass (split-tunneling) configuration."""
+    cfg = raw_cfg if isinstance(raw_cfg, dict) else {}
+    enabled = bool(cfg.get("enabled", True))
+    domains: List[str] = []
+    ips: List[str] = []
+
+    if "rules" in cfg and cfg["rules"] is not None:
+        raw_tokens = _split_direct_bypass_rules_input(cfg["rules"])
+        for tok in raw_tokens:
+            kind, val = _parse_direct_bypass_token(tok)
+            if kind == "ip":
+                ips.append(val)
+            else:
+                domains.append(val)
+    elif "domains" not in cfg and "ips" not in cfg:
+        domains = list(DEFAULT_DIRECT_BYPASS_DOMAINS)
+    else:
+        raw_domains = cfg.get("domains")
+        raw_ips = cfg.get("ips")
+        if raw_domains is None:
+            raw_domains = []
+        elif not isinstance(raw_domains, list):
+            raise ValueError("'domains' must be a list")
+        if raw_ips is None:
+            raw_ips = []
+        elif not isinstance(raw_ips, list):
+            raise ValueError("'ips' must be a list")
+
+        for item in raw_domains:
+            s = str(item or "").strip()
+            if not s or s.startswith("#"):
+                continue
+            kind, val = _parse_direct_bypass_token(s)
+            if kind == "ip":
+                ips.append(val)
+            else:
+                domains.append(val)
+
+        for item in raw_ips:
+            s = str(item or "").strip()
+            if not s or s.startswith("#"):
+                continue
+            kind, val = _parse_direct_bypass_token(s)
+            if kind == "ip":
+                ips.append(val)
+            else:
+                domains.append(val)
+
+    domains = _dedup_preserve(domains)
+    ips = _dedup_preserve(ips)
+    if len(domains) + len(ips) > _MAX_DIRECT_BYPASS_RULES:
+        raise ValueError(f"Too many direct bypass rules (max {_MAX_DIRECT_BYPASS_RULES}).")
+    return {"enabled": enabled, "domains": domains, "ips": ips}
+
+
+def load_direct_bypass_config() -> dict:
+    """Load persisted Direct Bypass config, defaulting to enabled=['.ir'] for backwards compatibility."""
+    if os.path.exists(DIRECT_BYPASS_FILE):
+        try:
+            with open(DIRECT_BYPASS_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            return normalize_direct_bypass_config(raw)
+        except Exception:
+            pass
+    return {"enabled": True, "domains": list(DEFAULT_DIRECT_BYPASS_DOMAINS), "ips": []}
+
+
+def save_direct_bypass_config(raw_cfg: dict) -> dict:
+    """Validate and atomically persist Direct Bypass configuration."""
+    if not isinstance(raw_cfg, dict):
+        raise ValueError("Invalid direct bypass configuration payload")
+    current = load_direct_bypass_config()
+    enabled = bool(raw_cfg.get("enabled", current.get("enabled", True)))
+    if "rules" in raw_cfg:
+        merged = {"enabled": enabled, "rules": raw_cfg["rules"]}
+    else:
+        merged = {
+            "enabled": enabled,
+            "domains": raw_cfg["domains"] if "domains" in raw_cfg else current.get("domains", []),
+            "ips": raw_cfg["ips"] if "ips" in raw_cfg else current.get("ips", []),
+        }
+    normalized = normalize_direct_bypass_config(merged)
+    _atomic_write_json(DIRECT_BYPASS_FILE, normalized)
+    return normalized
+
+
+def get_active_direct_bypass(direct_bypass: Optional[dict] = None) -> Tuple[List[str], List[str]]:
+    """Return active (domains, ip_cidrs) tuples when Direct Bypass is enabled."""
+    cfg = normalize_direct_bypass_config(direct_bypass) if direct_bypass is not None else load_direct_bypass_config()
+    if not cfg.get("enabled"):
+        return ([], [])
+    return (list(cfg.get("domains") or []), list(cfg.get("ips") or []))
+
+
 def _default_proxy_chain_domains() -> List[str]:
     return list(PROXY_CHAIN_PRESETS["gemini"]["domains"])
 
@@ -4182,6 +4455,7 @@ def build_singbox_run_config(
     allow_lan: bool = False,
     dns_hosts: Optional[Dict[str, str]] = None,
     chain_exit: Optional[dict] = None,
+    direct_bypass: Optional[dict] = None,
 ) -> dict:
     """Build complete runnable sing-box config for Sing-box core with DNS and internal network bypass."""
     listen_addr = "0.0.0.0" if allow_lan else "127.0.0.1"
@@ -4195,6 +4469,9 @@ def build_singbox_run_config(
     direct_ob = {"type": "direct", "tag": "direct"}
     if phys_iface:
         direct_ob["bind_interface"] = phys_iface
+
+    bypass_domains, bypass_ips = get_active_direct_bypass(direct_bypass)
+    sb_direct_suffixes = _dedup_preserve(list(bypass_domains) + ["localhost", ".local", "local"])
 
     active_hosts = get_active_dns_hosts_map() if dns_hosts is None else dict(dns_hosts)
     ip_predefined = {d: t for d, t in active_hosts.items() if _is_ip_literal(t)}
@@ -4218,7 +4495,7 @@ def build_singbox_run_config(
         },
     ])
     dns_rules.append({
-        "domain_suffix": [".ir", "localhost", ".local", "local"],
+        "domain_suffix": sb_direct_suffixes,
         "server": "dns-direct",
     })
 
@@ -4227,8 +4504,10 @@ def build_singbox_run_config(
         {"action": "sniff"},
         {"protocol": "dns", "action": "hijack-dns"},
         {"ip_is_private": True, "outbound": "direct-local"},
-        {"domain_suffix": [".ir", "localhost", ".local", "local"], "outbound": "direct"},
+        {"domain_suffix": sb_direct_suffixes, "outbound": "direct"},
     ]
+    if bypass_ips:
+        route_rules.append({"ip_cidr": list(bypass_ips), "outbound": "direct"})
     final_outbound = tag
 
     if isinstance(chain_exit, dict) and isinstance(chain_exit.get("raw"), dict):
@@ -4308,6 +4587,7 @@ def build_xray_config(
     domain_strategy: str = "IPIfNonMatch",
     dns_hosts: Optional[Dict[str, str]] = None,
     chain_exit: Optional[dict] = None,
+    direct_bypass: Optional[dict] = None,
 ) -> dict:
     """Build complete runnable Xray config with stats API, leak-free DNS, and internal network bypass."""
     listen_addr = "0.0.0.0" if allow_lan else "127.0.0.1"
@@ -4315,6 +4595,8 @@ def build_xray_config(
     strategy = "AsIs" if is_ssh else domain_strategy
     _, phys_iface = get_physical_interface()
     active_hosts = get_active_dns_hosts_map() if dns_hosts is None else dict(dns_hosts)
+    bypass_domains, bypass_ips = get_active_direct_bypass(direct_bypass)
+    xray_direct_domains = _dedup_preserve([f"domain:{d}" for d in bypass_domains] + ["localhost"])
 
     outbound_copy = copy.deepcopy(outbound)
     primary_tag = outbound_copy.get("tag") or "proxy"
@@ -4359,10 +4641,16 @@ def build_xray_config(
         },
         {
             "type": "field",
-            "domain": ["domain:.ir", "localhost"],
+            "domain": xray_direct_domains,
             "outboundTag": "direct",
         },
     ]
+    if bypass_ips:
+        routing_rules.append({
+            "type": "field",
+            "ip": list(bypass_ips),
+            "outboundTag": "direct",
+        })
     if not is_ssh and _find_xray_asset_file("geoip.dat"):
         routing_rules.append({
             "type": "field",
@@ -4450,7 +4738,7 @@ def build_xray_config(
             "servers": [
                 {
                     "address": "localhost",
-                    "domains": ["domain:.ir", "localhost"],
+                    "domains": xray_direct_domains,
                     "skipFallback": True,
                 },
                 *remote_dns_servers,

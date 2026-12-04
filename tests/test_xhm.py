@@ -56,6 +56,7 @@ _ORIG_PATHS = {
     "UPDATE_CACHE_FILE": xhm_core.UPDATE_CACHE_FILE,
     "DNS_HOSTS_FILE": xhm_core.DNS_HOSTS_FILE,
     "PROXY_CHAIN_FILE": xhm_core.PROXY_CHAIN_FILE,
+    "DIRECT_BYPASS_FILE": xhm_core.DIRECT_BYPASS_FILE,
     "RUNTIME_DIR": xhm_core.RUNTIME_DIR,
     "STATE_FILE": xhm_core.STATE_FILE,
     "RUN_CONFIG_FILE": xhm_core.RUN_CONFIG_FILE,
@@ -85,6 +86,7 @@ def _apply_temp_paths(base_dir: str):
     xhm_core.UPDATE_CACHE_FILE = os.path.join(data_dir, "update_cache.json")
     xhm_core.DNS_HOSTS_FILE = os.path.join(data_dir, "dns_hosts.json")
     xhm_core.PROXY_CHAIN_FILE = os.path.join(data_dir, "proxy_chain.json")
+    xhm_core.DIRECT_BYPASS_FILE = os.path.join(data_dir, "direct_bypass.json")
 
     xhm_core.RUNTIME_DIR = runtime_dir
     xhm_core.STATE_FILE = os.path.join(runtime_dir, "state.json")
@@ -833,6 +835,152 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
                 json.dump(sb_cfg, f)
             res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", sb_path], capture_output=True, text=True, timeout=10)
             self.assertEqual(res.returncode, 0, f"sing-box check failed: {res.stdout}\n{res.stderr}")
+
+    def test_direct_bypass_config_normalization_and_core_builders(self):
+        default_cfg = xhm_core.load_direct_bypass_config()
+        self.assertTrue(default_cfg["enabled"])
+        self.assertEqual(default_cfg["domains"], [".ir"])
+        self.assertEqual(default_cfg["ips"], [])
+
+        for bad in ("not a domain!", "ir", "192.168.1.999", "*.bad domain"):
+            with self.assertRaises(ValueError):
+                xhm_core.normalize_direct_bypass_config({"enabled": True, "rules": [bad]})
+        with self.assertRaises(ValueError):
+            xhm_core._parse_direct_bypass_token("")
+
+        saved = xhm_core.save_direct_bypass_config({
+            "enabled": True,
+            "rules": ".ir\n*.ru\nhttps://Digikala.com/path\n185.143.234.0/24\n1.2.3.4\n# comment line\n",
+        })
+        self.assertTrue(saved["enabled"])
+        self.assertEqual(saved["domains"], [".ir", ".ru", "digikala.com"])
+        self.assertEqual(saved["ips"], ["185.143.234.0/24", "1.2.3.4/32"])
+
+        xray_ob = xhm_core.singbox_to_xray_outbound(
+            xhm_core.parse_proxy_link("vless://11111111-1111-1111-1111-111111111111@v1.example.com:443?security=tls&sni=v1.example.com#V1")
+        )
+        with mock.patch("xhm_core.get_physical_interface", return_value=("192.0.2.10", None)), \
+             mock.patch("xhm_core._resolve_server_cidrs", return_value=["198.51.100.20/32"]), \
+             mock.patch("xhm_core._has_ipv6_enabled", return_value=False):
+            xray_cfg = xhm_core.build_xray_config(xray_ob, proxy_port=39850, api_port=39852)
+            self.assertEqual(
+                xray_cfg["dns"]["servers"][0]["domains"],
+                ["domain:.ir", "domain:.ru", "domain:digikala.com", "localhost"],
+            )
+            direct_domain_rules = [r for r in xray_cfg["routing"]["rules"] if r.get("outboundTag") == "direct" and "domain" in r]
+            direct_ip_rules = [r for r in xray_cfg["routing"]["rules"] if r.get("outboundTag") == "direct" and "ip" in r]
+            self.assertEqual(direct_domain_rules[0]["domain"], ["domain:.ir", "domain:.ru", "domain:digikala.com", "localhost"])
+            self.assertEqual(direct_ip_rules[0]["ip"], ["185.143.234.0/24", "1.2.3.4/32"])
+            if os.path.exists(xhm_core.XRAY_BIN):
+                xp = os.path.join(self._tmpdir.name, "xray_bypass.json")
+                with open(xp, "w", encoding="utf-8") as f:
+                    json.dump(xray_cfg, f)
+                res = subprocess.run([xhm_core.XRAY_BIN, "run", "-test", "-c", xp], capture_output=True, text=True, timeout=10)
+                self.assertEqual(res.returncode, 0, f"xray -test failed: {res.stdout}\n{res.stderr}")
+
+            hy2_raw = xhm_core.parse_proxy_link("hy2://pass@hy.example.com:443?sni=hy.example.com#HY")
+            sb_cfg = xhm_core.build_singbox_run_config(hy2_raw, proxy_port=39850, api_port=39852)
+            expected_suffixes = [".ir", ".ru", "digikala.com", "localhost", ".local", "local"]
+            self.assertEqual(sb_cfg["dns"]["rules"][-1]["domain_suffix"], expected_suffixes)
+            self.assertIn({"domain_suffix": expected_suffixes, "outbound": "direct"}, sb_cfg["route"]["rules"])
+            self.assertIn({"ip_cidr": ["185.143.234.0/24", "1.2.3.4/32"], "outbound": "direct"}, sb_cfg["route"]["rules"])
+            if os.path.exists(xhm_core.SING_BOX_BIN):
+                sbp = os.path.join(self._tmpdir.name, "sb_bypass.json")
+                with open(sbp, "w", encoding="utf-8") as f:
+                    json.dump(sb_cfg, f)
+                res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", sbp], capture_output=True, text=True, timeout=10)
+                self.assertEqual(res.returncode, 0, f"sing-box check failed: {res.stdout}\n{res.stderr}")
+
+            tun_cfg = xhm_core.build_singbox_tun_config(39850, active_node={"server": "hy.example.com"})
+            self.assertEqual(tun_cfg["dns"]["rules"][0]["domain_suffix"], expected_suffixes)
+            self.assertIn({"domain_suffix": expected_suffixes, "outbound": "direct"}, tun_cfg["route"]["rules"])
+            self.assertIn({"ip_cidr": ["185.143.234.0/24", "1.2.3.4/32"], "outbound": "direct"}, tun_cfg["route"]["rules"])
+            self.assertIn("185.143.234.0/24", tun_cfg["inbounds"][0]["route_exclude_address"])
+            self.assertIn("1.2.3.4/32", tun_cfg["inbounds"][0]["route_exclude_address"])
+            if os.path.exists(xhm_core.SING_BOX_BIN):
+                tunp = os.path.join(self._tmpdir.name, "tun_bypass.json")
+                with open(tunp, "w", encoding="utf-8") as f:
+                    json.dump(tun_cfg, f)
+                res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", tunp], capture_output=True, text=True, timeout=10)
+                self.assertEqual(res.returncode, 0, f"sing-box tun check failed: {res.stdout}\n{res.stderr}")
+
+            # Disabled state must preserve rules on disk while omitting bypass rules from generated configs
+            disabled = xhm_core.save_direct_bypass_config({"enabled": False})
+            self.assertFalse(disabled["enabled"])
+            self.assertEqual(disabled["domains"], [".ir", ".ru", "digikala.com"])
+            self.assertEqual(xhm_core.get_active_direct_bypass(), ([], []))
+            xray_off = xhm_core.build_xray_config(xray_ob, proxy_port=39850, api_port=39852)
+            self.assertEqual(xray_off["dns"]["servers"][0]["domains"], ["localhost"])
+            sb_off = xhm_core.build_singbox_run_config(hy2_raw, proxy_port=39850, api_port=39852)
+            self.assertEqual(sb_off["dns"]["rules"][-1]["domain_suffix"], ["localhost", ".local", "local"])
+            tun_off = xhm_core.build_singbox_tun_config(39850)
+            self.assertNotIn("185.143.234.0/24", tun_off["inbounds"][0]["route_exclude_address"])
+
+    def test_direct_bypass_os_proxy_and_env_formatters(self):
+        import xhm_win
+
+        cfg = {
+            "enabled": True,
+            "domains": [".ir", "digikala.com"],
+            "ips": ["185.143.234.0/24", "1.2.3.4/32"],
+        }
+        no_proxy = xhm_core.build_no_proxy_string(cfg)
+        self.assertIn(".ir", no_proxy)
+        self.assertIn("digikala.com", no_proxy)
+        self.assertIn("185.143.234.0/24", no_proxy)
+        self.assertIn(",1.2.3.4", no_proxy)
+
+        gnome_hosts = xhm_core.build_gnome_ignore_hosts(cfg)
+        self.assertIn("'*.ir'", gnome_hosts)
+        self.assertIn("'digikala.com'", gnome_hosts)
+        self.assertIn("'*.digikala.com'", gnome_hosts)
+        self.assertIn("'185.143.234.0/24'", gnome_hosts)
+        self.assertIn("'1.2.3.4'", gnome_hosts)
+
+        win_bypass = xhm_core.build_windows_bypass_list(cfg)
+        self.assertIn("*.ir", win_bypass)
+        self.assertIn("digikala.com;*.digikala.com", win_bypass)
+        self.assertIn("185.143.234.0/24;1.2.3.4;<local>", win_bypass)
+
+        disabled_cfg = {"enabled": False, "domains": [".ir"], "ips": ["1.2.3.4/32"]}
+        self.assertEqual(xhm_core.build_no_proxy_string(disabled_cfg), xhm_core.STANDARD_NO_PROXY)
+        self.assertNotIn("*.ir", xhm_core.build_gnome_ignore_hosts(disabled_cfg))
+        self.assertEqual(xhm_core.build_windows_bypass_list(disabled_cfg), xhm_win.WINDOWS_BYPASS_LIST)
+
+        store = {}
+
+        class _FakeKey:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+
+        class _FakeWinReg:
+            HKEY_CURRENT_USER = object()
+            KEY_READ = 1
+            REG_DWORD = 4
+            REG_SZ = 1
+            @staticmethod
+            def OpenKey(*args, **kwargs): raise FileNotFoundError()
+            @staticmethod
+            def CreateKey(*args, **kwargs): return _FakeKey()
+            @staticmethod
+            def SetValueEx(_key, name, _res, _typ, value): store[name] = value
+
+        fake_ctypes = types.SimpleNamespace(
+            windll=types.SimpleNamespace(
+                wininet=types.SimpleNamespace(InternetSetOptionW=mock.MagicMock())
+            )
+        )
+        ok = xhm_win.set_windows_proxy(
+            True,
+            socks_port=39850,
+            http_port=39851,
+            saved_proxy_file=os.path.join(self._tmpdir.name, "saved_win.json"),
+            bypass_list=win_bypass,
+            winreg_mod=_FakeWinReg,
+            ctypes_mod=fake_ctypes,
+        )
+        self.assertTrue(ok)
+        self.assertEqual(store["ProxyOverride"], win_bypass)
 
     def test_proxy_chain_config_normalize_save_and_validation(self):
         default_cfg = xhm_core.load_proxy_chain_config()
@@ -1906,6 +2054,48 @@ class TestWebServerApi(_IsolatedXhmTestCase):
             self.assertTrue(p_json["dns_hosts"]["enabled"])
             mock_start.assert_called_once_with(self.test_mgr.active_node)
 
+    def test_api_direct_bypass_get_save_and_reload(self):
+        st_code, _, st_body = self._request("GET", "/api/status")
+        self.assertEqual(st_code, 200)
+        st_json = json.loads(st_body.decode("utf-8"))
+        self.assertIn("direct_bypass", st_json)
+        self.assertTrue(st_json["direct_bypass"]["enabled"])
+        self.assertEqual(st_json["direct_bypass"]["domains"], [".ir"])
+
+        g_code, _, g_body = self._request("GET", "/api/direct-bypass")
+        self.assertEqual(g_code, 200)
+        g_json = json.loads(g_body.decode("utf-8"))
+        self.assertIn("presets", g_json)
+        self.assertIn("ru", g_json["presets"])
+
+        bad_code, _, bad_body = self._request(
+            "POST",
+            "/api/direct-bypass",
+            body={"enabled": True, "rules": ["invalid domain!"]},
+        )
+        self.assertEqual(bad_code, 400)
+        self.assertIn("Invalid direct bypass rule", bad_body.decode("utf-8"))
+
+        self.test_mgr.connected = True
+        self.test_mgr.system_proxy = True
+        self.test_mgr.active_node = {"tag": "test", "server": "1.2.3.4", "port": 443, "type": "ssh"}
+        with mock.patch.object(self.test_mgr, "start", return_value=True) as mock_start, \
+             mock.patch("xhm_core.set_gnome_proxy") as mock_sys_proxy, \
+             mock.patch("xhm_core.is_tun_active", return_value=False):
+            p_code, _, p_body = self._request(
+                "POST",
+                "/api/direct-bypass",
+                body={"enabled": True, "rules": [".ir", ".ru", "digikala.com", "185.143.234.0/24"]},
+            )
+            self.assertEqual(p_code, 200)
+            p_json = json.loads(p_body.decode("utf-8"))
+            self.assertTrue(p_json["success"])
+            self.assertTrue(p_json["reloaded"])
+            self.assertEqual(p_json["direct_bypass"]["domains"], [".ir", ".ru", "digikala.com"])
+            self.assertEqual(p_json["direct_bypass"]["ips"], ["185.143.234.0/24"])
+            mock_start.assert_called_once_with(self.test_mgr.active_node)
+            mock_sys_proxy.assert_called_once()
+
     def test_api_proxy_chain_get_save_reject_incompatible_test_and_scan(self):
         ssh_node = xhm_core.CustomConfigStore.add_node_from_link("ssh://user:pass@1.2.3.4:2053#MySSH")
         vless_node = xhm_core.CustomConfigStore.add_node_from_link(
@@ -2227,11 +2417,16 @@ class TestWebUiAssets(unittest.TestCase):
         self.assertIn("path_healthy", html)
         self.assertIn("Path unhealthy", html)
 
-        for modal_id in ("addModal", "inspectorModal", "subsModal", "trafficModal", "dnsHostsModal", "proxyChainModal", "confirmModal", "updateModal"):
+        for modal_id in ("addModal", "inspectorModal", "subsModal", "trafficModal", "dnsHostsModal", "proxyChainModal", "directBypassModal", "confirmModal", "updateModal"):
             self.assertRegex(html, rf'id="{modal_id}"[^>]*role="dialog"[^>]*aria-modal="true"')
         self.assertIn('id="swDnsHosts"', html)
         self.assertIn('id="btnOpenDnsHosts"', html)
         self.assertIn("dns_hosts", html)
+        self.assertIn('id="swDirectBypass"', html)
+        self.assertIn('id="btnOpenDirectBypass"', html)
+        self.assertIn('id="txtDirectBypassRules"', html)
+        self.assertIn("direct_bypass", html)
+        self.assertIn("saveDirectBypassModal", html)
         self.assertIn('id="swProxyChain"', html)
         self.assertIn('id="btnOpenProxyChain"', html)
         self.assertIn('id="chkProxyChainFailover"', html)

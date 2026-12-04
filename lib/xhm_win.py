@@ -188,6 +188,7 @@ def set_windows_proxy(
     saved_proxy_file: str,
     verify_http_fn: Optional[Callable[[int, float], bool]] = None,
     is_port_in_use_fn: Optional[Callable[[int], bool]] = None,
+    bypass_list: Optional[str] = None,
     winreg_mod=None,
     ctypes_mod=None,
 ) -> bool:
@@ -226,10 +227,11 @@ def set_windows_proxy(
                         except OSError:
                             pass
 
+            override_val = str(bypass_list).strip() if bypass_list else WINDOWS_BYPASS_LIST
             with wr.CreateKey(wr.HKEY_CURRENT_USER, _INTERNET_SETTINGS_KEY) as key:
                 wr.SetValueEx(key, "ProxyEnable", 0, wr.REG_DWORD, 1)
                 wr.SetValueEx(key, "ProxyServer", 0, wr.REG_SZ, f"127.0.0.1:{h_port}")
-                wr.SetValueEx(key, "ProxyOverride", 0, wr.REG_SZ, WINDOWS_BYPASS_LIST)
+                wr.SetValueEx(key, "ProxyOverride", 0, wr.REG_SZ, override_val)
             notify_windows_proxy_change(ctypes_mod=ctypes_mod)
             return True
 

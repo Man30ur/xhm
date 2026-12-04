@@ -215,6 +215,7 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 "path_healthy": bool(getattr(manager, "_path_healthy", True)),
                 "platform": "windows" if xhm_core.IS_WINDOWS else "linux",
                 "dns_hosts": xhm_core.load_dns_hosts_config(),
+                "direct_bypass": xhm_core.load_direct_bypass_config(),
                 "proxy_chain": xhm_core.load_proxy_chain_config(),
                 "proxy_chain_runtime": manager.get_proxy_chain_runtime(),
             }
@@ -274,6 +275,14 @@ class XhmApiHandler(BaseHTTPRequestHandler):
 
         elif parsed_path == "/api/dns-hosts":
             cfg = xhm_core.load_dns_hosts_config()
+            self.send_json(cfg, send_body=send_body)
+            return
+
+        elif parsed_path == "/api/direct-bypass":
+            cfg = {
+                **xhm_core.load_direct_bypass_config(),
+                "presets": xhm_core.DIRECT_BYPASS_PRESETS,
+            }
             self.send_json(cfg, send_body=send_body)
             return
 
@@ -541,6 +550,42 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 "success": True,
                 "dns_hosts": saved,
                 "reloaded": reloaded,
+            })
+            return
+
+        elif parsed_path == "/api/direct-bypass":
+            if not isinstance(req_data, dict):
+                self.send_json({"success": False, "error": "Invalid JSON object"}, status=400)
+                return
+            with manager_lock:
+                prev_active = xhm_core.get_active_direct_bypass()
+                try:
+                    saved = xhm_core.save_direct_bypass_config(req_data)
+                except ValueError as e:
+                    self.send_json({"success": False, "error": str(e)}, status=400)
+                    return
+                new_active = xhm_core.get_active_direct_bypass()
+                reloaded = False
+                if new_active != prev_active and manager.connected:
+                    if manager.active_node:
+                        reloaded = bool(manager.start(manager.active_node))
+                    if manager.system_proxy:
+                        xhm_core.set_gnome_proxy(
+                            True,
+                            manager.proxy_port,
+                            http_port=int(manager.proxy_port) + 1,
+                        )
+                    else:
+                        xhm_core._write_proxy_env_script(
+                            True,
+                            manager.proxy_port,
+                            int(manager.proxy_port) + 1,
+                        )
+            self.send_json({
+                "success": True,
+                "direct_bypass": saved,
+                "reloaded": reloaded,
+                "tun_active": xhm_core.is_tun_active(),
             })
             return
 

@@ -2875,6 +2875,21 @@
           <span class="slider"></span>
         </label>
       </div>
+
+      <div class="control-item" id="directBypassControlItem" title="Bypass proxy for specific domains, country TLDs (.ir, .ru, .cn), or IP/CIDRs">
+        <div class="control-item-meta">
+          <div class="control-item-title">
+            <span data-i18n="directBypass">Direct Bypass</span>
+            <span class="control-badge-mini active" id="directBypassBadge">1 ON</span>
+            <button type="button" class="dns-hosts-inline-btn" id="btnOpenDirectBypass" onclick="openDirectBypassModal()" title="Configure domains, suffixes &amp; IPs that bypass the proxy" data-i18n="edit">Edit</button>
+          </div>
+          <div class="control-item-hint" id="directBypassHint">.ir → Direct</div>
+        </div>
+        <label class="switch" id="directBypassSwitchLabel">
+          <input type="checkbox" id="swDirectBypass" aria-label="Direct Bypass" checked onchange="toggleDirectBypass(this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
     </div>
 
     <!-- CLI Terminal Command Copy -->
@@ -3491,6 +3506,58 @@
     </div>
   </div>
 
+  <!-- Modal Dialog: Direct Bypass (Split Tunneling) -->
+  <div class="modal-overlay" id="directBypassModal" role="dialog" aria-modal="true" aria-labelledby="directBypassModalTitle">
+    <div class="modal-box dns-hosts-modal-box">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          <h3 class="modal-title" id="directBypassModalTitle" data-i18n="directBypassTitle">Direct Bypass (Split Tunneling)</h3>
+        </div>
+        <button type="button" class="modal-close" aria-label="Close modal" onclick="closeDirectBypassModal()">&times;</button>
+      </div>
+
+      <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5;" data-i18n="directBypassDesc">
+        Route specific country suffixes (.ir, .ru, .cn), domains (example.com), or IP/CIDR ranges directly without passing through the proxy. Applies across Xray, Sing-box, TUN, and System Proxy.
+      </p>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 8px;">
+        <div>
+          <div style="font-size: 12px; font-weight: 600; color: var(--text-main);" data-i18n="directBypassEnable">Enable Direct Bypass</div>
+          <div style="font-size: 11px; color: var(--text-dim);" data-i18n="directBypassEnableHint">Listed destinations connect straight from your local ISP</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="chkDirectBypassModalEnabled" aria-label="Enable Direct Bypass">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="chain-section-card">
+        <div class="chain-label-row">
+          <label for="txtDirectBypassRules" data-i18n="directBypassRulesLabel">Bypass Suffixes, Domains &amp; IP/CIDRs (one per line)</label>
+          <span id="directBypassRuleCount" style="font-size: 11px; color: var(--text-dim);">1 rules</span>
+        </div>
+        <div class="chain-presets-row">
+          <button type="button" class="btn-action btn-sm" onclick="addDirectBypassPreset('.ir')">+ .ir</button>
+          <button type="button" class="btn-action btn-sm" onclick="addDirectBypassPreset('.ru')">+ .ru</button>
+          <button type="button" class="btn-action btn-sm" onclick="addDirectBypassPreset('.cn')">+ .cn</button>
+          <button type="button" class="btn-action btn-sm" onclick="clearDirectBypassRules()" data-i18n="directBypassClear">Clear</button>
+        </div>
+        <textarea id="txtDirectBypassRules" class="chain-domains-ta" dir="ltr" spellcheck="false" placeholder=".ir&#10;digikala.com&#10;185.143.234.0/24" oninput="updateDirectBypassRuleCount()"></textarea>
+      </div>
+
+      <div id="directBypassModalError" style="font-size: 12px; color: var(--accent-rose-text); min-height: 16px;"></div>
+
+      <div class="modal-actions">
+        <div style="font-size: 11px; color: var(--text-dim);">Examples: .ir · .ru · example.com · 185.0.0.0/8</div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn-action" onclick="closeDirectBypassModal()" data-i18n="cancel">Cancel</button>
+          <button type="button" class="btn-action btn-primary" id="btnSaveDirectBypass" onclick="saveDirectBypassModal()" data-i18n="saveApply">Save &amp; Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Dark Confirmation Modal -->
   <div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" style="z-index: 1200;">
     <div class="modal-box confirm-modal-box">
@@ -3605,6 +3672,13 @@
         lanSharing: 'LAN Sharing',
         dnsHosts: 'DNS Hosts',
         proxyChain: 'Proxy Chain',
+        directBypass: 'Direct Bypass',
+        directBypassTitle: 'Direct Bypass (Split Tunneling)',
+        directBypassDesc: 'Route specific country suffixes (.ir, .ru, .cn), domains (example.com), or IP/CIDR ranges directly without passing through the proxy. Applies across Xray, Sing-box, TUN, and System Proxy.',
+        directBypassEnable: 'Enable Direct Bypass',
+        directBypassEnableHint: 'Listed destinations connect straight from your local ISP',
+        directBypassRulesLabel: 'Bypass Suffixes, Domains & IP/CIDRs (one per line)',
+        directBypassClear: 'Clear',
         edit: 'Edit',
         copyCli: 'Copy Terminal Proxy (CLI)',
         uptime: 'Uptime',
@@ -3719,6 +3793,13 @@
         lanSharing: 'اشتراک شبکه محلی',
         dnsHosts: 'تغییر DNS',
         proxyChain: 'پروکسی زنجیره‌ای',
+        directBypass: 'عبور مستقیم (Bypass)',
+        directBypassTitle: 'عبور مستقیم سایت‌ها (Split Tunneling)',
+        directBypassDesc: 'پسوندهای کشوری (.ir، .ru، .cn)، دامنه‌ها (example.com) یا رنج‌های IP/CIDR را اضافه کنید تا بدون عبور از پروکسی، مستقیماً از اینترنت اصلی شما باز شوند.',
+        directBypassEnable: 'فعال‌سازی عبور مستقیم',
+        directBypassEnableHint: 'آدرس‌های لیست‌شده در هسته، TUN و پروکسی سیستم بدون پروکسی باز می‌شوند',
+        directBypassRulesLabel: 'پسوند، دامنه یا IP/CIDR (هر خط یک مورد)',
+        directBypassClear: 'پاک کردن',
         edit: 'ویرایش',
         copyCli: 'کپی دستور ترمینال (CLI)',
         uptime: 'مدت اتصال',
@@ -3833,6 +3914,13 @@
         lanSharing: 'Доступ по LAN',
         dnsHosts: 'DNS-хосты',
         proxyChain: 'Цепочка прокси',
+        directBypass: 'Прямой обход',
+        directBypassTitle: 'Прямой обход (Split Tunneling)',
+        directBypassDesc: 'Укажите доменные зоны (.ir, .ru, .cn), домены (example.com) или IP/CIDR, которые должны идти напрямую без прокси в Xray, Sing-box, TUN и системном прокси.',
+        directBypassEnable: 'Включить прямой обход',
+        directBypassEnableHint: 'Указанные адреса подключаются напрямую через вашего провайдера',
+        directBypassRulesLabel: 'Зоны, домены и IP/CIDR (по одному на строку)',
+        directBypassClear: 'Очистить',
         edit: 'Изм.',
         copyCli: 'Копировать команду (CLI)',
         uptime: 'Время работы',
@@ -3947,6 +4035,13 @@
         lanSharing: '局域网共享',
         dnsHosts: 'DNS 解析',
         proxyChain: '链式代理',
+        directBypass: '直连分流 (绕过)',
+        directBypassTitle: '直连分流 / 代理绕过 (Split Tunneling)',
+        directBypassDesc: '添加特定国家后缀（如 .ir、.ru、.cn）、域名（example.com）或 IP/CIDR 网段，使其跳过代理并直接连接。规则会同时应用到 Xray、Sing-box、TUN 和系统代理。',
+        directBypassEnable: '启用直连绕过',
+        directBypassEnableHint: '列表中的目标将直接使用本地网络直连，不经过代理',
+        directBypassRulesLabel: '绕过后缀、域名或 IP/CIDR（每行一条）',
+        directBypassClear: '清空',
         edit: '编辑',
         copyCli: '复制终端代理命令',
         uptime: '运行时间',
@@ -4188,7 +4283,7 @@
     }
 
     function getTopmostOpenModal() {
-      const order = ['confirmModal', 'proxyChainModal', 'dnsHostsModal', 'updateModal', 'addModal', 'inspectorModal', 'subsModal', 'trafficModal'];
+      const order = ['confirmModal', 'directBypassModal', 'proxyChainModal', 'dnsHostsModal', 'updateModal', 'addModal', 'inspectorModal', 'subsModal', 'trafficModal'];
       for (const id of order) {
         const el = document.getElementById(id);
         if (el && el.classList.contains('open')) return el;
@@ -4549,6 +4644,7 @@
 
       updateDnsHostsUI(appStatus.dns_hosts);
       updateProxyChainUI(appStatus.proxy_chain, appStatus.proxy_chain_runtime);
+      updateDirectBypassUI(appStatus.direct_bypass);
       updateActiveCardInDOM();
     }
 
@@ -5467,6 +5563,189 @@
           closeDnsHostsModal();
         }
         isDnsHostsDown = false;
+      });
+    }
+
+    // --- Direct Bypass (Split Tunneling) UI ---
+    function updateDirectBypassUI(cfg) {
+      const sw = document.getElementById('swDirectBypass');
+      const badge = document.getElementById('directBypassBadge');
+      const hint = document.getElementById('directBypassHint');
+      const data = cfg && typeof cfg === 'object' ? cfg : { enabled: true, domains: ['.ir'], ips: [] };
+      const domains = Array.isArray(data.domains) ? data.domains : [];
+      const ips = Array.isArray(data.ips) ? data.ips : [];
+      const allRules = [...domains, ...ips];
+      const count = allRules.length;
+      const enabled = !!data.enabled;
+
+      if (sw && sw.dataset.inFlight !== 'true') {
+        sw.checked = enabled;
+      }
+      if (badge) {
+        badge.textContent = enabled ? `${count} ON` : 'OFF';
+        badge.classList.toggle('active', enabled && count > 0);
+        badge.classList.toggle('armed', enabled && count === 0);
+      }
+      if (hint) {
+        if (enabled && count > 0) {
+          const preview = allRules.slice(0, 2).join(', ');
+          hint.textContent = `${preview}${count > 2 ? ` (+${count - 2})` : ''} → Direct`;
+        } else if (count > 0) {
+          hint.textContent = `${count} rule(s) paused (proxy all)`;
+        } else {
+          hint.textContent = 'No custom bypass rules (LAN only)';
+        }
+      }
+    }
+
+    function _collectDirectBypassLines() {
+      const ta = document.getElementById('txtDirectBypassRules');
+      if (!ta) return [];
+      return String(ta.value || '')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(line => line.length > 0 && !line.startsWith('#'));
+    }
+
+    function updateDirectBypassRuleCount() {
+      const el = document.getElementById('directBypassRuleCount');
+      if (!el) return;
+      const n = _collectDirectBypassLines().length;
+      el.textContent = `${n} rule${n === 1 ? '' : 's'}`;
+    }
+
+    function addDirectBypassPreset(token) {
+      const ta = document.getElementById('txtDirectBypassRules');
+      if (!ta) return;
+      const current = _collectDirectBypassLines();
+      const lowerSet = new Set(current.map(r => r.toLowerCase()));
+      if (!lowerSet.has(String(token || '').toLowerCase())) {
+        current.push(token);
+      }
+      ta.value = current.join('\n');
+      const errEl = document.getElementById('directBypassModalError');
+      if (errEl) errEl.textContent = '';
+      updateDirectBypassRuleCount();
+    }
+
+    function clearDirectBypassRules() {
+      const ta = document.getElementById('txtDirectBypassRules');
+      if (ta) ta.value = '';
+      const errEl = document.getElementById('directBypassModalError');
+      if (errEl) errEl.textContent = '';
+      updateDirectBypassRuleCount();
+    }
+
+    async function toggleDirectBypass(enable) {
+      const sw = document.getElementById('swDirectBypass');
+      if (sw) {
+        sw.dataset.inFlight = 'true';
+        sw.disabled = true;
+      }
+      try {
+        const res = await fetch('/api/direct-bypass', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!enable })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success !== false) {
+          updateDirectBypassUI(data.direct_bypass);
+          if (data.reloaded && data.tun_active) {
+            showToast(`Direct Bypass ${enable ? 'enabled' : 'disabled'} (core reloaded — re-toggle TUN to refresh TUN routes)`, 'info');
+          } else if (data.reloaded) {
+            showToast(`Direct Bypass ${enable ? 'enabled' : 'disabled'} & core reloaded`, 'success');
+          } else {
+            showToast(`Direct Bypass ${enable ? 'enabled' : 'disabled'}`, 'info');
+          }
+        } else {
+          showToast(data.error || 'Failed to update Direct Bypass', 'error');
+        }
+        await fetchStatus(true);
+      } catch (e) {
+        showToast('Direct Bypass error: ' + e, 'error');
+        await fetchStatus(true);
+      } finally {
+        if (sw) {
+          delete sw.dataset.inFlight;
+          sw.disabled = false;
+        }
+      }
+    }
+
+    async function openDirectBypassModal() {
+      const errEl = document.getElementById('directBypassModalError');
+      if (errEl) errEl.textContent = '';
+      let cfg = (appStatus && appStatus.direct_bypass) ? appStatus.direct_bypass : { enabled: true, domains: ['.ir'], ips: [] };
+      try {
+        const res = await fetch('/api/direct-bypass');
+        if (res.ok) {
+          cfg = await res.json();
+        }
+      } catch (_) {}
+      const chk = document.getElementById('chkDirectBypassModalEnabled');
+      if (chk) chk.checked = !!cfg.enabled;
+      const ta = document.getElementById('txtDirectBypassRules');
+      if (ta) {
+        const lines = [...(Array.isArray(cfg.domains) ? cfg.domains : []), ...(Array.isArray(cfg.ips) ? cfg.ips : [])];
+        ta.value = lines.join('\n');
+      }
+      updateDirectBypassRuleCount();
+      openModalEl('directBypassModal', 'chkDirectBypassModalEnabled');
+    }
+
+    function closeDirectBypassModal() {
+      closeModalEl('directBypassModal');
+    }
+
+    async function saveDirectBypassModal() {
+      const errEl = document.getElementById('directBypassModalError');
+      const btn = document.getElementById('btnSaveDirectBypass');
+      const chk = document.getElementById('chkDirectBypassModalEnabled');
+      if (errEl) errEl.textContent = '';
+      const enabled = !!(chk && chk.checked);
+      const rules = _collectDirectBypassLines();
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/direct-bypass', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled, rules })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          if (errEl) errEl.textContent = data.error || 'Invalid direct bypass rule';
+          return;
+        }
+        updateDirectBypassUI(data.direct_bypass);
+        closeDirectBypassModal();
+        if (data.reloaded && data.tun_active) {
+          showToast('Direct Bypass saved & core reloaded (re-toggle TUN to refresh TUN routes)', 'info');
+        } else {
+          showToast(
+            data.reloaded ? 'Direct Bypass saved & active core reloaded' : 'Direct Bypass saved',
+            'success'
+          );
+        }
+        await fetchStatus(true);
+      } catch (e) {
+        if (errEl) errEl.textContent = 'Save failed: ' + e;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    const directBypassOverlay = document.getElementById('directBypassModal');
+    let isDirectBypassDown = false;
+    if (directBypassOverlay) {
+      directBypassOverlay.addEventListener('mousedown', (e) => {
+        isDirectBypassDown = (e.target === directBypassOverlay);
+      });
+      directBypassOverlay.addEventListener('mouseup', (e) => {
+        if (isDirectBypassDown && e.target === directBypassOverlay) {
+          closeDirectBypassModal();
+        }
+        isDirectBypassDown = false;
       });
     }
 
