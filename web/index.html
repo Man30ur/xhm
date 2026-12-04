@@ -155,12 +155,15 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 10px;
+      position: relative;
+      z-index: 20;
+      min-width: 0;
     }
     .brand-icon {
-      width: 38px;
-      height: 38px;
-      border-radius: 11px;
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
       background: linear-gradient(135deg, var(--accent-primary), var(--accent-upload));
       display: flex;
       align-items: center;
@@ -169,44 +172,63 @@
       flex-shrink: 0;
     }
     .brand-icon svg {
-      width: 21px;
-      height: 21px;
+      width: 19px;
+      height: 19px;
       fill: #ffffff;
     }
     .brand-title {
-      font-size: 18px;
+      font-size: 16px;
       font-weight: 700;
       letter-spacing: -0.3px;
+      flex: 1;
+      min-width: 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .update-pill {
-      margin-left: auto;
       display: none;
+      width: 100%;
       align-items: center;
-      gap: 6px;
-      padding: 5px 10px;
-      border-radius: 999px;
-      border: 1px solid rgba(245, 158, 11, 0.45);
-      background: rgba(245, 158, 11, 0.16);
-      color: #fbbf24;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 11px;
+      border-radius: 10px;
+      border: 1px solid rgba(245, 158, 11, 0.42);
+      background: rgba(245, 158, 11, 0.14);
+      color: var(--accent-amber-text);
       font-size: 11px;
       font-weight: 600;
       cursor: pointer;
       transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
     }
     .update-pill.visible {
-      display: inline-flex;
+      display: flex;
     }
     .update-pill:hover {
-      background: rgba(245, 158, 11, 0.26);
-      border-color: rgba(251, 191, 36, 0.7);
+      background: rgba(245, 158, 11, 0.24);
+      border-color: var(--accent-amber);
       transform: translateY(-1px);
     }
+    .update-pill-left {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-width: 0;
+    }
+    .update-pill-action {
+      font-size: 10px;
+      font-weight: 700;
+      opacity: 0.9;
+      flex-shrink: 0;
+    }
     .update-pill-dot {
-      width: 6px;
-      height: 6px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: #fbbf24;
+      background: var(--accent-amber-text);
       box-shadow: 0 0 8px rgba(251, 191, 36, 0.8);
+      flex-shrink: 0;
     }
     .update-modal-box {
       max-width: 540px;
@@ -2445,6 +2467,79 @@
       position: relative;
       display: inline-flex;
       align-items: center;
+      flex-shrink: 0;
+    }
+    .sub-quota-strip {
+      display: none;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-shrink: 0;
+    }
+    .sub-quota-strip.visible {
+      display: grid;
+    }
+    .sub-quota-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 10px;
+      padding: 8px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .sub-quota-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+    }
+    .sub-quota-title {
+      font-weight: 700;
+      color: var(--text-main);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .sub-quota-stats {
+      color: var(--text-muted);
+      font-size: 11px;
+      white-space: nowrap;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    .sub-quota-bar-track {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .sub-quota-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: var(--accent-emerald);
+      transition: width 0.25s ease;
+    }
+    .sub-quota-bar-fill.warn {
+      background: var(--accent-amber);
+    }
+    .sub-quota-bar-fill.danger {
+      background: var(--accent-rose);
+    }
+    .sub-quota-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 10px;
+      color: var(--text-dim);
+    }
+    .sub-quota-box {
+      margin-top: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
     }
     .lang-toggle-btn {
       background: rgba(255, 255, 255, 0.06);
@@ -2638,15 +2733,19 @@
         <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
       </div>
       <div class="brand-title" data-i18n="brandTitle">XHM Manager</div>
-      <button type="button" class="update-pill" id="updatePill" onclick="openUpdateModal()" title="New Git update available" aria-label="Software update available">
-        <span class="update-pill-dot" aria-hidden="true"></span>
-        <span id="updatePillLabel" data-i18n="update">Update</span>
-      </button>
       <div class="lang-picker-wrap" id="langPickerWrap">
         <button type="button" class="lang-toggle-btn" id="langToggleBtn" onclick="toggleLangMenu(event)" aria-haspopup="listbox" aria-expanded="false" title="Select Language" aria-label="Select language"></button>
         <div class="lang-menu" id="langMenu" role="listbox" aria-label="Languages"></div>
       </div>
     </div>
+
+    <button type="button" class="update-pill" id="updatePill" onclick="openUpdateModal()" title="New Git update available" aria-label="Software update available">
+      <span class="update-pill-left">
+        <span class="update-pill-dot" aria-hidden="true"></span>
+        <span id="updatePillLabel" data-i18n="updateAvailable">Update Available</span>
+      </span>
+      <span class="update-pill-action" data-i18n="update">Update</span>
+    </button>
 
     <!-- Unified Status & Connection Card -->
     <div class="status-card" id="statusCard">
@@ -2821,6 +2920,11 @@
           <span data-i18n="ping">Ping</span>
         </button>
 
+        <button type="button" class="btn-action topbar-icon-btn" id="btnRefreshSubs" onclick="refreshAllSubscriptions()" title="Refresh all subscriptions &amp; quota usage">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          <span data-i18n="refresh">Refresh</span>
+        </button>
+
         <button type="button" class="btn-action topbar-icon-btn" id="btnTrafficStats" onclick="openTrafficModal()" title="View Internet Traffic Analytics">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
           <span data-i18n="analytics">Analytics</span>
@@ -2903,6 +3007,9 @@
         <button type="button" class="btn-action btn-sm" id="btnBulkCancel" onclick="toggleBulkSelectMode(false)" data-i18n="done">Done</button>
       </div>
     </div>
+
+    <!-- Subscription Quota Summary Strip -->
+    <div class="sub-quota-strip" id="subQuotaStrip"></div>
 
     <!-- Scrollable Server List -->
     <div class="nodes-container" id="nodesContainer">
@@ -3444,6 +3551,7 @@
 
   <script>
     let allNodes = [];
+    let allSubscriptions = [];
     let currentScope = 'mine';
     let currentFilter = 'all';
     let currentSort = 'default';
@@ -3546,6 +3654,15 @@
         subsDesc: 'Manage remote subscriptions. Updating fetches the newest configs and syncs your custom node library.',
         addSub: 'Add Subscription',
         updateAll: 'Update All',
+        refresh: 'Refresh',
+        refreshing: 'Refreshing...',
+        updateAvailable: 'New update available',
+        updateCommits: 'Update (+{n})',
+        subUsed: 'Used {used} / {total}',
+        subRemaining: '{rem} left',
+        subUnlimited: 'Unlimited',
+        subExpired: 'Expired',
+        subDaysLeft: '{d}d left',
         close: 'Close',
         cancel: 'Cancel',
         saveApply: 'Save & Apply',
@@ -3651,6 +3768,15 @@
         subsDesc: 'سابسکریپشن‌های خود یا لیست‌های رایگان عمومی را مدیریت و به‌روزرسانی کنید.',
         addSub: 'افزودن سابسکریپشن',
         updateAll: 'آپدیت همه',
+        refresh: 'رفرش',
+        refreshing: 'در حال بروزرسانی...',
+        updateAvailable: 'نسخه جدید منتشر شده',
+        updateCommits: 'آپدیت (+{n})',
+        subUsed: 'مصرف {used} از {total}',
+        subRemaining: '{rem} مانده',
+        subUnlimited: 'نامحدود',
+        subExpired: 'منقضی شده',
+        subDaysLeft: '{d} روز مانده',
         close: 'بستن',
         cancel: 'انصراف',
         saveApply: 'ذخیره و اعمال',
@@ -3756,6 +3882,15 @@
         subsDesc: 'Управляйте подписками. Обновление загружает свежие конфиги и синхронизирует список серверов.',
         addSub: 'Добавить подписку',
         updateAll: 'Обновить все',
+        refresh: 'Обновить',
+        refreshing: 'Обновление...',
+        updateAvailable: 'Доступно обновление',
+        updateCommits: 'Обновить (+{n})',
+        subUsed: '{used} / {total}',
+        subRemaining: 'ост. {rem}',
+        subUnlimited: 'Безлимит',
+        subExpired: 'Истекла',
+        subDaysLeft: '{d} дн.',
         close: 'Закрыть',
         cancel: 'Отмена',
         saveApply: 'Сохранить и применить',
@@ -3861,6 +3996,15 @@
         subsDesc: '管理远程订阅。更新可获取最新节点配置并同步到节点列表。',
         addSub: '添加订阅',
         updateAll: '全部更新',
+        refresh: '刷新',
+        refreshing: '刷新中...',
+        updateAvailable: '发现新版本',
+        updateCommits: '更新 (+{n})',
+        subUsed: '已用 {used} / {total}',
+        subRemaining: '剩余 {rem}',
+        subUnlimited: '不限流量',
+        subExpired: '已过期',
+        subDaysLeft: '剩余 {d} 天',
         close: '关闭',
         cancel: '取消',
         saveApply: '保存并应用',
@@ -3976,6 +4120,7 @@
       populateFilterDropdown();
       updateStatusUI();
       updateBulkBarUI();
+      renderSubQuotaStrip();
       renderNodes();
     }
 
@@ -4685,6 +4830,7 @@
         btn.setAttribute('aria-selected', active ? 'true' : 'false');
       });
       populateFilterDropdown();
+      renderSubQuotaStrip();
       renderNodes();
     }
 
@@ -6536,6 +6682,7 @@
       if (btnClearCustom) {
         btnClearCustom.style.display = (currentFilter === 'custom') ? 'inline-flex' : 'none';
       }
+      renderSubQuotaStrip();
       renderNodes();
     }
 
@@ -6779,15 +6926,120 @@
       closeModalEl('subsModal');
     }
 
+    function formatQuotaBytes(bytes) {
+      const b = Number(bytes || 0);
+      if (!Number.isFinite(b) || b <= 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const idx = Math.min(units.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+      const val = b / Math.pow(1024, idx);
+      return `${val >= 100 || idx < 2 ? val.toFixed(0) : val.toFixed(1)} ${units[idx]}`;
+    }
+
+    function formatSubExpiry(expireTs) {
+      const ts = Number(expireTs || 0);
+      if (!Number.isFinite(ts) || ts <= 0) return '';
+      const diffMs = ts * 1000 - Date.now();
+      if (diffMs <= 0) return t('subExpired');
+      const days = Math.max(1, Math.ceil(diffMs / 86400000));
+      return t('subDaysLeft', { d: days });
+    }
+
+    function buildSubQuotaHtml(sub, compact = false) {
+      const ui = sub && sub.userinfo;
+      if (!ui || typeof ui !== 'object') return '';
+      const used = Number(ui.used || (Number(ui.upload || 0) + Number(ui.download || 0)) || 0);
+      const total = Number(ui.total || 0);
+      const expLabel = formatSubExpiry(ui.expire);
+      if (total > 0) {
+        const pct = Math.min(100, Math.max(0, (used / total) * 100));
+        const rem = Math.max(0, total - used);
+        const fillClass = pct >= 90 ? 'danger' : (pct >= 72 ? 'warn' : '');
+        const statText = t('subUsed', { used: formatQuotaBytes(used), total: formatQuotaBytes(total) });
+        const remText = t('subRemaining', { rem: formatQuotaBytes(rem) });
+        if (compact) {
+          return `
+            <div class="sub-quota-card">
+              <div class="sub-quota-head">
+                <span class="sub-quota-title" dir="auto">${escapeHtml(sub.profile_title || sub.name || 'Subscription')}</span>
+                <span class="sub-quota-stats">${escapeHtml(statText)}</span>
+              </div>
+              <div class="sub-quota-bar-track"><div class="sub-quota-bar-fill ${fillClass}" style="width: ${pct.toFixed(1)}%;"></div></div>
+              <div class="sub-quota-foot">
+                <span>${escapeHtml(remText)}</span>
+                <span>${escapeHtml(expLabel || (sub.updated_at || ''))}</span>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="sub-quota-box">
+            <div class="sub-quota-bar-track"><div class="sub-quota-bar-fill ${fillClass}" style="width: ${pct.toFixed(1)}%;"></div></div>
+            <div class="sub-quota-foot">
+              <span>${escapeHtml(statText)} (${escapeHtml(remText)})</span>
+              <span>${escapeHtml(expLabel)}</span>
+            </div>
+          </div>
+        `;
+      }
+      if (used > 0 || expLabel) {
+        const usedOnly = `${formatQuotaBytes(used)} · ${t('subUnlimited')}`;
+        if (compact) {
+          return `
+            <div class="sub-quota-card">
+              <div class="sub-quota-head">
+                <span class="sub-quota-title" dir="auto">${escapeHtml(sub.profile_title || sub.name || 'Subscription')}</span>
+                <span class="sub-quota-stats">${escapeHtml(usedOnly)}</span>
+              </div>
+              <div class="sub-quota-foot">
+                <span>${escapeHtml(sub.count || 0)} nodes</span>
+                <span>${escapeHtml(expLabel || (sub.updated_at || ''))}</span>
+              </div>
+            </div>
+          `;
+        }
+        return `<div class="sub-quota-foot" style="margin-top: 4px;"><span>${escapeHtml(usedOnly)}</span><span>${escapeHtml(expLabel)}</span></div>`;
+      }
+      return '';
+    }
+
+    function renderSubQuotaStrip() {
+      const strip = document.getElementById('subQuotaStrip');
+      if (!strip) return;
+      if (currentScope === 'community') {
+        strip.classList.remove('visible');
+        strip.innerHTML = '';
+        return;
+      }
+      const isSelectedSub = (s) => (
+        currentFilter === 'all' || currentFilter === 'subs' || currentFilter === `sub:${s.url}`
+      );
+      const withQuota = (Array.isArray(allSubscriptions) ? allSubscriptions : []).filter(
+        s => s && s.userinfo && isSelectedSub(s)
+      );
+      if (withQuota.length === 0) {
+        strip.classList.remove('visible');
+        strip.innerHTML = '';
+        return;
+      }
+      strip.innerHTML = withQuota.map(s => buildSubQuotaHtml(s, true)).join('');
+      strip.classList.add('visible');
+    }
+
     async function fetchSubscriptions() {
       const container = document.getElementById('subsListContainer');
-      if (!container) return;
-      container.innerHTML = '<div style="color: var(--text-dim); padding: 14px; text-align: center;">Loading subscriptions...</div>';
+      const subsModalEl = document.getElementById('subsModal');
+      if (container && subsModalEl && subsModalEl.classList.contains('open')) {
+        container.innerHTML = '<div style="color: var(--text-dim); padding: 14px; text-align: center;">Loading subscriptions...</div>';
+      }
 
       try {
         const res = await fetch('/api/subscriptions');
         const subs = await res.json();
-        if (subs.length === 0) {
+        allSubscriptions = Array.isArray(subs) ? subs : [];
+        renderSubQuotaStrip();
+        if (!container) return;
+
+        if (allSubscriptions.length === 0) {
           container.innerHTML = `
             <div style="text-align: center; padding: 26px; color: var(--text-dim);">
               <div style="display: flex; justify-content: center; margin-bottom: 8px; color: var(--text-dim);">
@@ -6800,10 +7052,10 @@
           return;
         }
 
-        container.innerHTML = subs.map(s => `
+        container.innerHTML = allSubscriptions.map(s => `
           <div class="sub-item">
             <div class="sub-info">
-              <span class="sub-name" dir="auto">${escapeHtml(s.name || 'Subscription')}</span>
+              <span class="sub-name" dir="auto">${escapeHtml(s.profile_title || s.name || 'Subscription')}</span>
               <span class="sub-url" title="${escapeHtml(s.url)}">${escapeHtml(s.url)}</span>
               <div class="sub-meta">
                 <span style="display: inline-flex; align-items: center; gap: 4px;">
@@ -6815,8 +7067,12 @@
                   Updated: ${escapeHtml(s.updated_at || 'Never')}
                 </span>
               </div>
+              ${buildSubQuotaHtml(s, false)}
             </div>
             <div style="display: flex; gap: 6px; align-items: center;">
+              <button type="button" class="btn-icon-card" title="Refresh subscription" aria-label="Refresh subscription" data-action="refresh-sub" data-url="${escapeHtml(s.url)}">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              </button>
               <button type="button" class="btn-icon-card" title="Copy subscription URL" aria-label="Copy subscription URL" data-action="copy-sub" data-url="${escapeHtml(s.url)}">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
               </button>
@@ -6827,8 +7083,38 @@
           </div>
         `).join('');
       } catch (e) {
-        container.innerHTML = `<div style="color: var(--accent-rose-text); padding: 14px;">Failed to load: ${escapeHtml(e)}</div>`;
+        if (container) container.innerHTML = `<div style="color: var(--accent-rose-text); padding: 14px;">Failed to load: ${escapeHtml(e)}</div>`;
       }
+    }
+
+    async function refreshSingleSubscription(url, btnEl) {
+      if (!url) return;
+      const svg = btnEl && btnEl.querySelector('svg');
+      if (btnEl) btnEl.disabled = true;
+      if (svg) svg.classList.add('spin');
+      try {
+        const res = await fetch('/api/update-subscriptions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url })
+        });
+        const data = await res.json();
+        showToast(data.message || 'Subscription refreshed', 'success');
+        if (Array.isArray(data.subscriptions)) {
+          allSubscriptions = data.subscriptions;
+          renderSubQuotaStrip();
+        }
+        await Promise.all([fetchSubscriptions(), fetchNodes()]);
+      } catch (e) {
+        showToast('Refresh error: ' + e, 'error');
+      } finally {
+        if (svg) svg.classList.remove('spin');
+        if (btnEl) btnEl.disabled = false;
+      }
+    }
+
+    async function refreshAllSubscriptions() {
+      return updateAllSubscriptions();
     }
 
     async function copySubUrl(url) {
@@ -6865,24 +7151,40 @@
 
     async function updateAllSubscriptions() {
       const btn = document.getElementById('btnUpdateAllSubs');
+      const topBtn = document.getElementById('btnRefreshSubs');
       if (btn) {
         btn.disabled = true;
-        btn.innerHTML = '<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> <span>Updating...</span>';
+        btn.innerHTML = `<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> <span>${escapeHtml(t('refreshing'))}</span>`;
       }
-      showToast('Updating all subscriptions...', 'info');
+      if (topBtn) {
+        topBtn.disabled = true;
+        topBtn.innerHTML = `<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> <span>${escapeHtml(t('refreshing'))}</span>`;
+      }
+      showToast(t('refreshing'), 'info');
 
       try {
-        const res = await fetch('/api/update-subscriptions', { method: 'POST' });
+        const res = await fetch('/api/update-subscriptions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
         const data = await res.json();
         showToast(data.message || 'Subscriptions updated!', 'success');
-        await fetchSubscriptions();
-        await fetchNodes();
+        if (Array.isArray(data.subscriptions)) {
+          allSubscriptions = data.subscriptions;
+          renderSubQuotaStrip();
+        }
+        await Promise.all([fetchSubscriptions(), fetchNodes()]);
       } catch (e) {
         showToast('Update error: ' + e, 'error');
       } finally {
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> <span>Update All</span>';
+          btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> <span data-i18n="updateAll">${escapeHtml(t('updateAll'))}</span>`;
+        }
+        if (topBtn) {
+          topBtn.disabled = false;
+          topBtn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> <span data-i18n="refresh">${escapeHtml(t('refresh'))}</span>`;
         }
       }
     }
@@ -7756,7 +8058,11 @@
         if (pill) {
           if (data.update_available) {
             pill.classList.add('visible');
-            if (pillLabel) pillLabel.textContent = data.ahead_by > 1 ? `Update (+${data.ahead_by})` : 'Update';
+            if (pillLabel) {
+              pillLabel.textContent = (data.ahead_by > 1)
+                ? t('updateCommits', { n: data.ahead_by })
+                : t('updateAvailable');
+            }
             pill.title = `Update available (${data.latest_short || 'new commits'})`;
           } else {
             pill.classList.remove('visible');
@@ -7999,7 +8305,8 @@
         subsEl.addEventListener('click', (e) => {
           const btn = e.target.closest('[data-action]');
           if (!btn) return;
-          if (btn.dataset.action === 'copy-sub') copySubUrl(btn.dataset.url);
+          if (btn.dataset.action === 'refresh-sub') refreshSingleSubscription(btn.dataset.url, btn);
+          else if (btn.dataset.action === 'copy-sub') copySubUrl(btn.dataset.url);
           else if (btn.dataset.action === 'delete-sub') deleteSubscription(btn.dataset.url);
         });
       }
@@ -8061,6 +8368,7 @@
     applyLanguage(currentLang);
     fetchStatus(true);
     fetchNodes();
+    fetchSubscriptions();
     setTimeout(() => checkForUpdates(false), 700);
     setInterval(() => fetchStatus(false), 1500);
   </script>

@@ -844,13 +844,19 @@ class XhmApiHandler(BaseHTTPRequestHandler):
             return
 
         elif parsed_path == "/api/update-subscriptions":
+            sub_url = str(req_data.get("url") or "").strip() if isinstance(req_data, dict) else ""
             with manager_lock:
                 proxy_http = (int(manager.proxy_port) + 1) if manager.connected else None
-            if proxy_http:
-                count, msg = xhm_core.CustomConfigStore.update_all_subscriptions(http_proxy_port=proxy_http)
+            if sub_url:
+                count, msg = xhm_core.CustomConfigStore.update_subscription(sub_url, http_proxy_port=proxy_http)
             else:
-                count, msg = xhm_core.CustomConfigStore.update_all_subscriptions()
-            self.send_json({"count": count, "message": msg})
+                count, msg = xhm_core.CustomConfigStore.update_all_subscriptions(http_proxy_port=proxy_http)
+            self.send_json({
+                "success": True,
+                "count": count,
+                "message": msg,
+                "subscriptions": xhm_core.CustomConfigStore.load_subscriptions(),
+            })
             return
 
         elif parsed_path == "/api/delete-subscription":

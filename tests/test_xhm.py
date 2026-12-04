@@ -173,8 +173,9 @@ class _FakePopenProc:
 
 
 class _DummyHTTPResponse:
-    def __init__(self, body_bytes: bytes):
+    def __init__(self, body_bytes: bytes, headers: dict | None = None):
         self._body = body_bytes
+        self.headers = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
 
     def read(self):
         return self._body
@@ -566,6 +567,63 @@ class TestSubscriptionsAndStore(_IsolatedXhmTestCase):
         after_update = {n["tag"] for n in xhm_core.load_all_nodes()}
         self.assertEqual(after_update, {"DelB"})
         self.assertEqual(xhm_core.CustomConfigStore.load_subscriptions()[0].get("count"), 1)
+
+    def test_subscription_userinfo_headers_and_single_sub_refresh(self):
+        # 1. Parser checks
+        ui = xhm_core.parse_subscription_userinfo("upload=1073741824; download=2147483648; total=10737418240; expire=1900000000")
+        self.assertIsNotNone(ui)
+        self.assertEqual(ui["upload"], 1073741824)
+        self.assertEqual(ui["download"], 2147483648)
+        self.assertEqual(ui["used"], 3221225472)
+        self.assertEqual(ui["total"], 10737418240)
+        self.assertEqual(ui["remaining"], 7516192768)
+        self.assertEqual(ui["expire"], 1900000000)
+
+        ui_unlim = xhm_core.parse_subscription_userinfo("upload=100; download=400; total=0; expire=0")
+        self.assertEqual(ui_unlim["used"], 500)
+        self.assertEqual(ui_unlim["total"], 0)
+        self.assertEqual(ui_unlim["remaining"], 0)
+        self.assertIsNone(xhm_core.parse_subscription_userinfo(""))
+
+        b64_title = base64.b64encode("پنل پرسرعت".encode("utf-8")).decode("ascii")
+        self.assertEqual(xhm_core.parse_profile_title_header(f"base64:{b64_title}"), "پنل پرسرعت")
+        self.assertEqual(xhm_core.parse_profile_title_header("My Panel"), "My Panel")
+
+        # 2. HTTP header capture during add_subscription + single-sub update_subscription
+        sub_url = "https://panel.example.com/sub/abc"
+        n1 = "vless://11111111-1111-1111-1111-111111111111@p1.example.com:443?security=none#P1"
+        n2 = "vless://22222222-2222-2222-2222-222222222222@p2.example.com:443?security=none#P2"
+
+        resp1 = _DummyHTTPResponse(
+            n1.encode("utf-8"),
+            headers={
+                "Subscription-Userinfo": "upload=1000; download=2000; total=10000; expire=1900000000",
+                "Profile-Title": f"base64:{b64_title}",
+                "Profile-Update-Interval": "12",
+            },
+        )
+        with mock.patch("xhm_core.urllib.request.urlopen", return_value=resp1):
+            cnt, _ = xhm_core.CustomConfigStore.add_subscription(sub_url)
+        self.assertEqual(cnt, 1)
+        subs1 = xhm_core.CustomConfigStore.load_subscriptions()
+        self.assertEqual(subs1[0]["name"], "پنل پرسرعت")
+        self.assertEqual(subs1[0]["userinfo"]["used"], 3000)
+        self.assertEqual(subs1[0]["userinfo"]["remaining"], 7000)
+        self.assertEqual(subs1[0]["update_interval_hours"], 12)
+
+        # Single refresh updates both nodes and quota header
+        resp2 = _DummyHTTPResponse(
+            (n1 + "\n" + n2).encode("utf-8"),
+            headers={"Subscription-Userinfo": "upload=1500; download=3500; total=10000; expire=1900000000"},
+        )
+        with mock.patch("xhm_core.urllib.request.urlopen", return_value=resp2):
+            cnt2, msg2 = xhm_core.CustomConfigStore.update_subscription(sub_url)
+        self.assertEqual(cnt2, 2)
+        self.assertIn("2 active", msg2)
+        subs2 = xhm_core.CustomConfigStore.load_subscriptions()
+        self.assertEqual(subs2[0]["userinfo"]["used"], 5000)
+        self.assertEqual(subs2[0]["userinfo"]["remaining"], 5000)
+        self.assertEqual(subs2[0]["count"], 2)
 
 
 class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
@@ -2007,6 +2065,26 @@ class TestWebServerApi(_IsolatedXhmTestCase):
         self.assertEqual(ok_json["deleted"], 2)
         self.assertEqual(xhm_core.load_all_nodes(), [])
 
+    def test_api_update_subscriptions_single_and_all_with_subscriptions_list(self):
+        sub_url = "https://sub-api.example.com/feed"
+        with mock.patch.object(xhm_core.CustomConfigStore, "update_subscription", return_value=(3, "Refreshed one")) as m_one:
+            c1, _, b1 = self._request("POST", "/api/update-subscriptions", body={"url": sub_url})
+            self.assertEqual(c1, 200)
+            d1 = json.loads(b1.decode("utf-8"))
+            self.assertTrue(d1["success"])
+            self.assertEqual(d1["count"], 3)
+            self.assertIn("subscriptions", d1)
+            m_one.assert_called_once()
+
+        with mock.patch.object(xhm_core.CustomConfigStore, "update_all_subscriptions", return_value=(5, "Updated all")) as m_all:
+            c2, _, b2 = self._request("POST", "/api/update-subscriptions", body={})
+            self.assertEqual(c2, 200)
+            d2 = json.loads(b2.decode("utf-8"))
+            self.assertTrue(d2["success"])
+            self.assertEqual(d2["count"], 5)
+            self.assertIn("subscriptions", d2)
+            m_all.assert_called_once()
+
 
 class TestCliAndTuiHelpers(_IsolatedXhmTestCase):
     def test_ping_sni_for_node(self):
@@ -2174,6 +2252,14 @@ class TestWebUiAssets(unittest.TestCase):
         self.assertIn("community-subscriptions", html)
         self.assertIn("proxy_chain", html)
         self.assertIn('id="updatePill"', html)
+        self.assertIn('id="btnRefreshSubs"', html)
+        self.assertIn('id="subQuotaStrip"', html)
+        self.assertIn("refreshAllSubscriptions", html)
+        self.assertIn("buildSubQuotaHtml", html)
+        brand_block = re.search(r'<div class="brand">(.*?)<div class="status-card"', html, re.S)
+        self.assertIsNotNone(brand_block)
+        # updatePill must sit outside .brand so it cannot squeeze the flag picker
+        self.assertNotIn('id="updatePill"', brand_block.group(1).split("</div>\n\n", 1)[0])
 
         style_m = re.search(r"<style>(.*?)</style>", html, re.S)
         self.assertIsNotNone(style_m)

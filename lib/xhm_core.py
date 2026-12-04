@@ -2011,6 +2011,111 @@ def _open_sub_url(req: urllib.request.Request, ctx: ssl.SSLContext, timeout: int
     return urllib.request.urlopen(req, context=ctx, timeout=timeout)
 
 
+_LAST_SUB_META: Dict[str, dict] = {}
+_SUB_META_LOCK = threading.Lock()
+
+
+def parse_subscription_userinfo(header_val: str) -> Optional[dict]:
+    """Parse standard Subscription-Userinfo header (upload; download; total; expire)."""
+    raw = str(header_val or "").strip()
+    if not raw:
+        return None
+    fields = {}
+    for part in raw.split(";"):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        key = k.strip().lower()
+        if key not in ("upload", "download", "total", "expire"):
+            continue
+        try:
+            fields[key] = max(0, int(float(v.strip())))
+        except (TypeError, ValueError):
+            continue
+    if not fields:
+        return None
+    upload = fields.get("upload", 0)
+    download = fields.get("download", 0)
+    total = fields.get("total", 0)
+    expire = fields.get("expire", 0)
+    used = upload + download
+    remaining = max(0, total - used) if total > 0 else 0
+    return {
+        "upload": upload,
+        "download": download,
+        "used": used,
+        "total": total,
+        "remaining": remaining,
+        "expire": expire,
+    }
+
+
+def parse_profile_title_header(header_val: str) -> str:
+    """Decode Profile-Title header (supports base64:... and plain UTF-8 text)."""
+    raw = str(header_val or "").strip()
+    if not raw:
+        return ""
+    if raw.lower().startswith("base64:"):
+        b64_part = raw.split(":", 1)[1].strip()
+        decoded = safe_b64decode(b64_part)
+        if decoded:
+            return decoded.strip()
+    return raw
+
+
+def _extract_sub_response_meta(response) -> dict:
+    """Read optional quota & panel headers from a subscription HTTP response."""
+    hdrs = getattr(response, "headers", None)
+    if not hdrs:
+        return {}
+
+    def _hdr(name: str) -> str:
+        try:
+            val = hdrs.get(name)
+            if val is None and isinstance(hdrs, dict):
+                target_l = name.lower()
+                for k, v in hdrs.items():
+                    if str(k).lower() == target_l:
+                        val = v
+                        break
+            return str(val or "").strip()
+        except Exception:
+            return ""
+
+    meta = {}
+    userinfo = parse_subscription_userinfo(_hdr("Subscription-Userinfo"))
+    if userinfo is not None:
+        meta["userinfo"] = userinfo
+    title = parse_profile_title_header(_hdr("Profile-Title"))
+    if title:
+        meta["profile_title"] = title
+    interval_raw = _hdr("Profile-Update-Interval")
+    if interval_raw:
+        try:
+            meta["update_interval_hours"] = max(1, int(float(interval_raw)))
+        except (TypeError, ValueError):
+            pass
+    web_url = _hdr("Profile-Web-Page-Url") or _hdr("Support-Url")
+    if web_url and web_url.startswith(("http://", "https://")):
+        meta["web_page_url"] = web_url
+    return meta
+
+
+def _apply_sub_meta(entry: dict, meta: Optional[dict]) -> dict:
+    """Merge refreshed subscription metadata into a saved subscription dict."""
+    if not isinstance(meta, dict):
+        return entry
+    if isinstance(meta.get("userinfo"), dict):
+        entry["userinfo"] = meta["userinfo"]
+    if meta.get("profile_title"):
+        entry["profile_title"] = meta["profile_title"]
+    if meta.get("update_interval_hours"):
+        entry["update_interval_hours"] = meta["update_interval_hours"]
+    if meta.get("web_page_url"):
+        entry["web_page_url"] = meta["web_page_url"]
+    return entry
+
+
 def fetch_subscription(url: str, default_name: str = "Subscription", http_proxy_port: Optional[int] = None) -> List[Dict]:
     """Fetch subscription URL and decode URI lists, base64 blobs, or Sing-box JSON profiles."""
     nodes = []
@@ -2031,7 +2136,13 @@ def fetch_subscription(url: str, default_name: str = "Subscription", http_proxy_
             resp = _open_sub_url(req, unverified_ctx, timeout=12, http_proxy_port=http_proxy_port)
 
         with resp as response:
+            sub_meta = _extract_sub_response_meta(response)
             raw_bytes = response.read()
+        with _SUB_META_LOCK:
+            if sub_meta:
+                _LAST_SUB_META[url] = sub_meta
+            else:
+                _LAST_SUB_META.pop(url, None)
 
         # Handle gzip compressed stream
         if len(raw_bytes) > 2 and raw_bytes[:2] == b"\x1f\x8b":
@@ -2497,6 +2608,7 @@ class CustomConfigStore:
     def add_subscription(cls, url: str, name: str = "", http_proxy_port: Optional[int] = None) -> Tuple[int, str]:
         """Fetch subscription, sync its proxies, and save URL for future updates."""
         url = (url or "").strip()
+        explicit_name = bool(str(name or "").strip())
         with _store_lock:
             subs = cls.load_subscriptions()
             existing_sub = next((s for s in subs if s.get("url") == url), None)
@@ -2515,17 +2627,25 @@ class CustomConfigStore:
             if http_proxy_port
             else fetch_subscription(url, default_name=name)
         )
+        with _SUB_META_LOCK:
+            sub_meta = _LAST_SUB_META.pop(url, None)
         if not nodes:
             return 0, "No valid proxies found in this subscription."
+
+        if (not explicit_name) and (not existing_sub) and isinstance(sub_meta, dict) and sub_meta.get("profile_title"):
+            name = str(sub_meta["profile_title"]).strip()
+            for nd in nodes:
+                nd["profile"] = name
 
         with _store_lock:
             total_synced, new_count = cls._sync_subscription_nodes(url, name, nodes)
             subs = cls.load_subscriptions()
-            existing_excluded = []
+            existing_entry = {}
             for s in subs:
                 if s.get("url") == url:
-                    existing_excluded = [str(x) for x in (s.get("excluded_ids") or []) if x]
+                    existing_entry = dict(s)
                     break
+            existing_excluded = [str(x) for x in (existing_entry.get("excluded_ids") or []) if x]
             subs = [s for s in subs if s.get("url") != url]
             entry = {
                 "url": url,
@@ -2533,6 +2653,9 @@ class CustomConfigStore:
                 "count": total_synced,
                 "updated_at": time.strftime("%Y-%m-%d %H:%M"),
             }
+            if isinstance(existing_entry.get("userinfo"), dict):
+                entry["userinfo"] = existing_entry["userinfo"]
+            _apply_sub_meta(entry, sub_meta)
             if existing_excluded:
                 entry["excluded_ids"] = existing_excluded
             subs.append(entry)
@@ -2558,8 +2681,43 @@ class CustomConfigStore:
             return True
 
     @classmethod
+    def update_subscription(cls, url: str, http_proxy_port: Optional[int] = None) -> Tuple[int, str]:
+        """Re-fetch a single saved subscription, syncing nodes and quota/expiry metadata."""
+        url = str(url or "").strip()
+        if not url:
+            return 0, "Subscription URL is required."
+        with _store_lock:
+            subs = cls.load_subscriptions()
+            target = next((dict(s) for s in subs if s.get("url") == url), None)
+        if not target:
+            return 0, "Subscription not found."
+
+        name = target.get("name") or "Subscription"
+        nodes = (
+            fetch_subscription(url, default_name=name, http_proxy_port=http_proxy_port)
+            if http_proxy_port
+            else fetch_subscription(url, default_name=name)
+        )
+        with _SUB_META_LOCK:
+            sub_meta = _LAST_SUB_META.pop(url, None)
+        if not nodes:
+            return 0, f"Could not refresh '{name}' (cached nodes preserved)."
+
+        synced_cnt, new_cnt = cls._sync_subscription_nodes(url, name, nodes)
+        with _store_lock:
+            subs = cls.load_subscriptions()
+            for s in subs:
+                if s.get("url") == url:
+                    s["count"] = synced_cnt
+                    s["updated_at"] = time.strftime("%Y-%m-%d %H:%M")
+                    _apply_sub_meta(s, sub_meta)
+                    break
+            cls.save_subscriptions(subs)
+        return synced_cnt, f"Refreshed '{name}' ({synced_cnt} active, {new_cnt} new)."
+
+    @classmethod
     def update_all_subscriptions(cls, http_proxy_port: Optional[int] = None) -> Tuple[int, str]:
-        """Re-fetch all saved subscriptions, syncing additions, updates, and removals."""
+        """Re-fetch all saved subscriptions, syncing additions, updates, removals, and quota headers."""
         with _store_lock:
             subs = cls.load_subscriptions()
         if not subs:
@@ -2580,12 +2738,15 @@ class CustomConfigStore:
                     if http_proxy_port
                     else fetch_subscription(url, default_name=name)
                 )
+                with _SUB_META_LOCK:
+                    sub_meta = _LAST_SUB_META.pop(url, None)
                 if nodes:
                     synced_cnt, new_cnt = cls._sync_subscription_nodes(url, name, nodes)
                     total_synced += synced_cnt
                     total_new += new_cnt
                     s["count"] = synced_cnt
                     s["updated_at"] = time.strftime("%Y-%m-%d %H:%M")
+                    _apply_sub_meta(s, sub_meta)
                 else:
                     failed += 1
             except Exception:
