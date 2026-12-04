@@ -118,6 +118,9 @@ PROXY_CHAIN_PRESETS = {
             "generativelanguage.googleapis.com",
             "alkalimakersuite-pa.clients6.google.com",
             "proactivebackend-pa.googleapis.com",
+            "policies.google.com",
+            "ogs.google.com",
+            "waa-pa.clients6.google.com",
         ],
     },
     "openai": {
@@ -3542,31 +3545,80 @@ def _probe_chained_http_port(exit_node: dict, local_http_port: int, timeout: flo
         return result
 
 
+def _is_domestic_ir_host(host: str) -> bool:
+    """Return True for domestic .ir relay domains/hosts that must dial direct instead of looping backwards."""
+    h = str(host or "").strip().rstrip(".").lower()
+    return bool(h and h.endswith(".ir"))
+
+
+def _is_xray_chain_candidate_valid(node: dict) -> bool:
+    """Pre-filter malformed or Xray-26-rejected exit candidates before spawning batch probes."""
+    if not isinstance(node, dict):
+        return False
+    raw = node.get("raw") if isinstance(node.get("raw"), dict) else node
+    server = str(node.get("server") or raw.get("server") or "").strip()
+    try:
+        port = int(node.get("port") or raw.get("server_port") or raw.get("port") or 0)
+    except (TypeError, ValueError):
+        port = 0
+    if not server or port <= 0 or port > 65535:
+        return False
+    ntype = str(node.get("type") or raw.get("type") or "").lower()
+    if ntype not in XRAY_CHAIN_EXIT_PROTOCOLS:
+        return False
+    if ntype in ("vless", "vmess"):
+        uid = str(raw.get("uuid") or raw.get("id") or "").strip()
+        if not uid:
+            return False
+    if ntype == "vless":
+        tls = raw.get("tls") if isinstance(raw.get("tls"), dict) else {}
+        sec = str(raw.get("security") or "").lower()
+        is_private = False
+        try:
+            ip_obj = ipaddress.ip_address(server.strip("[]"))
+            is_private = ip_obj.is_private or ip_obj.is_loopback
+        except ValueError:
+            is_private = False
+        if not tls.get("enabled") and sec not in ("tls", "reality") and not is_private:
+            return False
+    if ntype in ("trojan", "ss", "shadowsocks"):
+        if not str(raw.get("password") or "").strip():
+            return False
+    return True
+
+
 def _build_ephemeral_chain_probe_xray_config(
     exit_nodes: List[dict],
     base_socks_port: int,
     listen_ports: List[int],
 ) -> dict:
-    """Build an isolated multi-port Xray config dialing each candidate through base_socks_port."""
+    """Build an isolated multi-port Xray config dialing each candidate cleanly."""
+    _, phys_iface = get_physical_interface()
+    direct_ob = {"tag": "direct", "protocol": "freedom"}
+    if phys_iface and not IS_WINDOWS:
+        direct_ob["streamSettings"] = {"sockopt": {"interface": phys_iface}}
+
     inbounds = []
     outbounds = [
         {
             "tag": "base-proxy",
             "protocol": "socks",
             "settings": {"servers": [{"address": "127.0.0.1", "port": int(base_socks_port)}]},
-        }
+        },
+        direct_ob,
     ]
     rules = []
     for idx, (node, port) in enumerate(zip(exit_nodes, listen_ports)):
         in_tag = f"probe-in-{idx}"
         out_tag = f"probe-out-{idx}"
-        raw_node = node.get("raw") or node
+        raw_node = node.get("raw") if isinstance(node.get("raw"), dict) else node
         ob = singbox_to_xray_outbound(raw_node)
         ob["tag"] = out_tag
+        exit_host = _extract_xray_outbound_host(ob)
         stream = dict(ob.get("streamSettings") or {})
         sockopt = dict(stream.get("sockopt") or {})
         sockopt.pop("interface", None)
-        sockopt["dialerProxy"] = "base-proxy"
+        sockopt["dialerProxy"] = "direct" if _is_domestic_ir_host(exit_host) else "base-proxy"
         stream["sockopt"] = sockopt
         ob["streamSettings"] = stream
 
@@ -3668,7 +3720,8 @@ def scan_clean_exit_nodes(
     """Scan saved/subscription nodes through the active primary tunnel to find clean Google/Gemini exits."""
     if not _is_executable(XRAY_BIN):
         raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
-    pool = candidates if candidates is not None else load_all_nodes()
+    explicit_candidates = candidates is not None
+    pool = candidates if explicit_candidates else load_all_nodes()
     compatible: List[dict] = []
     for node in pool:
         if not isinstance(node, dict):
@@ -3676,8 +3729,7 @@ def scan_clean_exit_nodes(
         ok, _ = check_chain_compatibility(primary_node, node)
         if not ok:
             continue
-        ntype = str(node.get("type") or (node.get("raw") or {}).get("type") or "").lower()
-        if ntype not in XRAY_CHAIN_EXIT_PROTOCOLS:
+        if not _is_xray_chain_candidate_valid(node):
             continue
         compatible.append(node)
 
@@ -3689,18 +3741,85 @@ def scan_clean_exit_nodes(
             "message": "No compatible TCP exit nodes (VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP) found in your node list.",
         }
 
+    limit = max(1, min(int(max_candidates), 24))
+    foreign_nodes = [n for n in compatible if not _is_domestic_ir_host(str(n.get("server") or ""))]
+    domestic_nodes = [n for n in compatible if _is_domestic_ir_host(str(n.get("server") or ""))]
+
     def _sort_key(n: dict):
         p = n.get("ping")
         return (1 if p is None else 0, p if isinstance(p, (int, float)) and p > 0 else 99999)
 
-    selected = sorted(compatible, key=_sort_key)[: max(1, min(int(max_candidates), 30))]
-    ports = _find_free_local_ports(len(selected))
-    cfg = _build_ephemeral_chain_probe_xray_config(selected, base_socks_port, ports)
+    # For large unpinged libraries (e.g. Community lists), fast-check TCP latency on foreign
+    # nodes first so responsive clean-exit candidates are not drowned out by unpinged dead links.
+    if not explicit_candidates and foreign_nodes:
+        responsive_foreign = [
+            n for n in foreign_nodes if isinstance(n.get("ping"), (int, float)) and n.get("ping") > 0
+        ]
+        if len(responsive_foreign) < limit:
+            unpinged = [n for n in foreign_nodes if n.get("ping") is None][:80]
+            if unpinged:
+                def _quick_ping(nd: dict):
+                    srv = str(nd.get("server") or "")
+                    try:
+                        prt = int(nd.get("port") or 0)
+                    except (TypeError, ValueError):
+                        prt = 0
+                    if not srv or prt <= 0:
+                        return
+                    ms = test_tcp_ping(srv, prt, timeout=1.4)
+                    if ms is not None:
+                        nd["ping"] = ms
+
+                with concurrent.futures.ThreadPoolExecutor(max_workers=min(24, len(unpinged))) as pex:
+                    list(pex.map(_quick_ping, unpinged))
+
+    foreign_sorted = sorted(foreign_nodes, key=_sort_key)
+    domestic_sorted = sorted(domestic_nodes, key=_sort_key)
+
+    if explicit_candidates:
+        selected = sorted(compatible, key=_sort_key)[:limit]
+    elif foreign_sorted:
+        dom_cap = min(3, len(domestic_sorted)) if len(foreign_sorted) >= limit else min(4, len(domestic_sorted))
+        for_cap = max(1, limit - dom_cap)
+        selected = foreign_sorted[:for_cap] + domestic_sorted[: max(0, limit - min(for_cap, len(foreign_sorted)))]
+    else:
+        selected = domestic_sorted[:limit]
+
+    ports: List[int] = []
+    cfg: dict = {}
     fd, tmp_cfg = tempfile.mkstemp(prefix="xhm_chain_scan_", suffix=".json")
+    os.close(fd)
     proc = None
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(cfg, f)
+        for _ in range(6):
+            if not selected:
+                break
+            ports = _find_free_local_ports(len(selected))
+            cfg = _build_ephemeral_chain_probe_xray_config(selected, base_socks_port, ports)
+            with open(tmp_cfg, "w", encoding="utf-8") as f:
+                json.dump(cfg, f)
+            chk = subprocess.run([XRAY_BIN, "run", "-test", "-c", tmp_cfg], capture_output=True, text=True, timeout=8)
+            if chk.returncode == 0:
+                break
+            err_txt = (chk.stderr or "") + "\n" + (chk.stdout or "")
+            bad_indices = {int(m) for m in re.findall(r"probe-out-(\d+)", err_txt)}
+            if not bad_indices:
+                return {
+                    "tested": len(selected),
+                    "clean_count": 0,
+                    "results": [],
+                    "message": "Scanner probe could not start (one or more node configs may be malformed).",
+                }
+            selected = [n for idx, n in enumerate(selected) if idx not in bad_indices]
+
+        if not selected:
+            return {
+                "tested": 0,
+                "clean_count": 0,
+                "results": [],
+                "message": "No valid exit nodes remained after schema validation.",
+            }
+
         proc = subprocess.Popen(
             [XRAY_BIN, "run", "-c", tmp_cfg],
             stdout=subprocess.DEVNULL,
@@ -3859,7 +3978,8 @@ def build_singbox_run_config(
     if isinstance(chain_exit, dict) and isinstance(chain_exit.get("raw"), dict):
         chain_ob = _clean_singbox_outbound_fields(chain_exit["raw"], "chain-exit")
         chain_ob.pop("bind_interface", None)
-        chain_ob["detour"] = tag
+        exit_host = str(chain_ob.get("server") or "").strip()
+        chain_ob["detour"] = "direct" if _is_domestic_ir_host(exit_host) else tag
         outbounds.append(chain_ob)
         chain_mode = str(chain_exit.get("mode") or "split").lower()
         chain_domains = [str(d).strip() for d in (chain_exit.get("domains") or []) if str(d).strip()]
@@ -3997,10 +4117,12 @@ def build_xray_config(
         chain_ob = copy.deepcopy(chain_exit["outbound"])
         chain_ob["tag"] = "chain-exit"
         chain_ob.pop("targetStrategy", None)
+        exit_host = _extract_xray_outbound_host(chain_ob)
+        is_domestic_exit = _is_domestic_ir_host(exit_host)
         c_stream = dict(chain_ob.get("streamSettings") or {})
         c_sockopt = dict(c_stream.get("sockopt") or {})
         c_sockopt.pop("interface", None)
-        c_sockopt["dialerProxy"] = primary_tag
+        c_sockopt["dialerProxy"] = "direct" if is_domestic_exit else primary_tag
         c_stream["sockopt"] = c_sockopt
         chain_ob["streamSettings"] = c_stream
         outbounds.append(chain_ob)
@@ -4008,12 +4130,11 @@ def build_xray_config(
         chain_mode = str(chain_exit.get("mode") or "split").lower()
         chain_domains = [str(d).strip() for d in (chain_exit.get("domains") or []) if str(d).strip()]
         if chain_mode == "full":
-            exit_host = _extract_xray_outbound_host(chain_ob)
             if exit_host and not _is_ip_literal(exit_host):
                 routing_rules.append({
                     "type": "field",
                     "domain": [f"full:{exit_host}"],
-                    "outboundTag": primary_tag,
+                    "outboundTag": "direct" if is_domestic_exit else primary_tag,
                 })
             routing_rules.append({
                 "type": "field",

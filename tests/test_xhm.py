@@ -891,6 +891,33 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
                 res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", p], capture_output=True, text=True, timeout=10)
                 self.assertEqual(res.returncode, 0, f"sing-box check failed: {res.stdout}\n{res.stderr}")
 
+        # Domestic .ir relay exit nodes must dial direct instead of looping back through ssh-tunnel / primary
+        ir_relay = _wrap_node("vmess://" + base64.b64encode(json.dumps({"v": "2", "ps": "IR-Relay", "add": "relay.example.ir", "port": 15443, "id": "11111111-1111-1111-1111-111111111111", "aid": 0, "net": "tcp", "type": "none"}).encode()).decode())
+        ssh_ob = {"protocol": "socks", "tag": "ssh-tunnel", "settings": {"servers": [{"address": "127.0.0.1", "port": 10855}]}}
+        ir_xray = xhm_core.build_xray_config(
+            ssh_ob,
+            39864,
+            39866,
+            dns_hosts={},
+            chain_exit={"outbound": xhm_core.singbox_to_xray_outbound(ir_relay["raw"]), "mode": "split", "domains": ["gemini.google.com"]},
+        )
+        ir_xray_obs = [ob for ob in ir_xray["outbounds"] if ob.get("tag") == "chain-exit"]
+        self.assertEqual(ir_xray_obs[0]["streamSettings"]["sockopt"]["dialerProxy"], "direct")
+
+        ir_sb = xhm_core.build_singbox_run_config(
+            hy2_node["raw"],
+            39868,
+            39870,
+            dns_hosts={},
+            chain_exit={"raw": ir_relay["raw"], "mode": "split", "domains": ["gemini.google.com"]},
+        )
+        ir_sb_obs = [ob for ob in ir_sb["outbounds"] if ob.get("tag") == "chain-exit"]
+        self.assertEqual(ir_sb_obs[0]["detour"], "direct")
+
+        insecure_vless = _wrap_node("vless://11111111-1111-1111-1111-111111111111@public.example.com:443?security=none#InsecureVLESS")
+        self.assertFalse(xhm_core._is_xray_chain_candidate_valid(insecure_vless))
+        self.assertTrue(xhm_core._is_xray_chain_candidate_valid(vless_node))
+
     def test_parse_google_country_and_clean_region_detection(self):
         iran_html = '<p><a>Country version:</a> Iran</p>'
         de_html = '<p><a role="button">Country version:</a> Germany</p>'
