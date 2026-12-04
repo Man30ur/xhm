@@ -52,6 +52,7 @@ _ORIG_PATHS = {
     "INSTALL_META_FILE": xhm_core.INSTALL_META_FILE,
     "UPDATE_CACHE_FILE": xhm_core.UPDATE_CACHE_FILE,
     "DNS_HOSTS_FILE": xhm_core.DNS_HOSTS_FILE,
+    "PROXY_CHAIN_FILE": xhm_core.PROXY_CHAIN_FILE,
     "RUNTIME_DIR": xhm_core.RUNTIME_DIR,
     "STATE_FILE": xhm_core.STATE_FILE,
     "RUN_CONFIG_FILE": xhm_core.RUN_CONFIG_FILE,
@@ -80,6 +81,7 @@ def _apply_temp_paths(base_dir: str):
     xhm_core.INSTALL_META_FILE = os.path.join(data_dir, "install_meta.json")
     xhm_core.UPDATE_CACHE_FILE = os.path.join(data_dir, "update_cache.json")
     xhm_core.DNS_HOSTS_FILE = os.path.join(data_dir, "dns_hosts.json")
+    xhm_core.PROXY_CHAIN_FILE = os.path.join(data_dir, "proxy_chain.json")
 
     xhm_core.RUNTIME_DIR = runtime_dir
     xhm_core.STATE_FILE = os.path.join(runtime_dir, "state.json")
@@ -771,6 +773,162 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
             res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", sb_path], capture_output=True, text=True, timeout=10)
             self.assertEqual(res.returncode, 0, f"sing-box check failed: {res.stdout}\n{res.stderr}")
 
+    def test_proxy_chain_config_normalize_save_and_validation(self):
+        default_cfg = xhm_core.load_proxy_chain_config()
+        self.assertFalse(default_cfg["enabled"])
+        self.assertEqual(default_cfg["mode"], "split")
+        self.assertIn("gemini.google.com", default_cfg["domains"])
+
+        with self.assertRaises(ValueError):
+            xhm_core.normalize_proxy_chain_config({"enabled": True, "exit_node_id": "", "domains": ["gemini.google.com"]})
+
+        with self.assertRaises(ValueError):
+            xhm_core.normalize_proxy_chain_config({"enabled": True, "mode": "split", "exit_node_id": "abc", "domains": []})
+
+        with self.assertRaises(ValueError):
+            xhm_core.normalize_proxy_chain_config({"enabled": False, "exit_node_id": "abc", "domains": ["bad domain"]})
+
+        saved = xhm_core.save_proxy_chain_config({
+            "enabled": True,
+            "mode": "split",
+            "exit_node_id": "exit123",
+            "exit_node_tag": "NL-VLESS",
+            "domains": ["HTTPS://Gemini.Google.com/app", "gemini.google.com", "aistudio.google.com:443"],
+        })
+        self.assertTrue(saved["enabled"])
+        self.assertEqual(saved["domains"], ["gemini.google.com", "aistudio.google.com"])
+        self.assertEqual(xhm_core.load_proxy_chain_config()["exit_node_tag"], "NL-VLESS")
+
+    def test_proxy_chain_compatibility_rules(self):
+        ssh_node = _wrap_node("ssh://user:pass@1.2.3.4:2053#MySSH")
+        vless_node = _wrap_node("vless://11111111-1111-1111-1111-111111111111@exit.example.com:443?security=tls&sni=exit.example.com#NL-VLESS")
+        hy2_node = _wrap_node("hysteria2://secret@hy.example.com:443?sni=hy.example.com#Hy2")
+
+        self.assertFalse(xhm_core.check_chain_compatibility(ssh_node, ssh_node)[0])
+        self.assertFalse(xhm_core.check_chain_compatibility(vless_node, ssh_node)[0])
+        self.assertFalse(xhm_core.check_chain_compatibility(ssh_node, hy2_node)[0])
+        self.assertTrue(xhm_core.check_chain_compatibility(ssh_node, vless_node)[0])
+        self.assertTrue(xhm_core.check_chain_compatibility(hy2_node, vless_node)[0])
+        self.assertTrue(xhm_core.check_chain_compatibility(vless_node, vless_node) == (False, "Primary node and 2nd-hop Exit Node cannot be the same server."))
+
+    def test_build_xray_config_proxy_chain_split_full_and_ssh_tcp_dns(self):
+        ssh_ob = {"protocol": "socks", "tag": "ssh-tunnel", "settings": {"servers": [{"address": "127.0.0.1", "port": 10855}]}}
+        vless_node = _wrap_node("vless://11111111-1111-1111-1111-111111111111@exit.example.com:443?security=tls&sni=exit.example.com#NL-VLESS")
+        exit_ob = xhm_core.singbox_to_xray_outbound(vless_node["raw"])
+
+        split_cfg = xhm_core.build_xray_config(
+            ssh_ob,
+            39850,
+            39852,
+            dns_hosts={},
+            chain_exit={"outbound": exit_ob, "mode": "split", "domains": ["gemini.google.com", "aistudio.google.com"]},
+        )
+        # SSH tunnels must use tcp:// DNS to avoid idle HTTP/2 DoH stalls
+        self.assertIn("tcp://1.1.1.1", split_cfg["dns"]["servers"])
+        self.assertIn("tcp://8.8.8.8", split_cfg["dns"]["servers"])
+        chain_obs = [ob for ob in split_cfg["outbounds"] if ob.get("tag") == "chain-exit"]
+        self.assertEqual(len(chain_obs), 1)
+        self.assertEqual(chain_obs[0]["streamSettings"]["sockopt"]["dialerProxy"], "ssh-tunnel")
+        self.assertNotIn("interface", chain_obs[0]["streamSettings"]["sockopt"])
+        split_rule = split_cfg["routing"]["rules"][-1]
+        self.assertEqual(split_rule["outboundTag"], "chain-exit")
+        self.assertEqual(split_rule["domain"], ["domain:gemini.google.com", "domain:aistudio.google.com"])
+
+        full_cfg = xhm_core.build_xray_config(
+            ssh_ob,
+            39850,
+            39852,
+            dns_hosts={},
+            chain_exit={"outbound": exit_ob, "mode": "full", "domains": []},
+        )
+        self.assertEqual(full_cfg["outbounds"][0]["tag"], "ssh-tunnel")
+        self.assertEqual(full_cfg["routing"]["rules"][-2], {"type": "field", "domain": ["full:exit.example.com"], "outboundTag": "ssh-tunnel"})
+        self.assertEqual(full_cfg["routing"]["rules"][-1], {"type": "field", "network": "tcp,udp", "outboundTag": "chain-exit"})
+
+        if os.path.exists(xhm_core.XRAY_BIN):
+            for idx, cfg in enumerate((split_cfg, full_cfg)):
+                p = os.path.join(self._tmpdir.name, f"xray_chain_{idx}.json")
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(cfg, f)
+                res = subprocess.run([xhm_core.XRAY_BIN, "run", "-test", "-c", p], capture_output=True, text=True, timeout=10)
+                self.assertEqual(res.returncode, 0, f"xray -test failed: {res.stdout}\n{res.stderr}")
+
+    def test_build_singbox_config_proxy_chain_split_and_full(self):
+        hy2_node = _wrap_node("hysteria2://secret@hy.example.com:443?sni=hy.example.com#PrimaryHy2")
+        vless_node = _wrap_node("vless://11111111-1111-1111-1111-111111111111@exit.example.com:443?security=tls&sni=exit.example.com#NL-VLESS")
+
+        sb_split = xhm_core.build_singbox_run_config(
+            hy2_node["raw"],
+            39860,
+            39862,
+            dns_hosts={},
+            chain_exit={"raw": vless_node["raw"], "mode": "split", "domains": ["gemini.google.com"]},
+        )
+        chain_obs = [ob for ob in sb_split["outbounds"] if ob.get("tag") == "chain-exit"]
+        self.assertEqual(len(chain_obs), 1)
+        self.assertEqual(chain_obs[0]["detour"], "PrimaryHy2")
+        self.assertNotIn("bind_interface", chain_obs[0])
+        self.assertEqual(sb_split["route"]["final"], "PrimaryHy2")
+        self.assertEqual(sb_split["route"]["rules"][-1], {"domain_suffix": ["gemini.google.com"], "outbound": "chain-exit"})
+
+        sb_full = xhm_core.build_singbox_run_config(
+            hy2_node["raw"],
+            39860,
+            39862,
+            dns_hosts={},
+            chain_exit={"raw": vless_node["raw"], "mode": "full", "domains": []},
+        )
+        self.assertEqual(sb_full["route"]["final"], "chain-exit")
+
+        if os.path.exists(xhm_core.SING_BOX_BIN):
+            for idx, cfg in enumerate((sb_split, sb_full)):
+                p = os.path.join(self._tmpdir.name, f"sb_chain_{idx}.json")
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(cfg, f)
+                res = subprocess.run([xhm_core.SING_BOX_BIN, "check", "-c", p], capture_output=True, text=True, timeout=10)
+                self.assertEqual(res.returncode, 0, f"sing-box check failed: {res.stdout}\n{res.stderr}")
+
+    def test_parse_google_country_and_clean_region_detection(self):
+        iran_html = '<p><a>Country version:</a> Iran</p>'
+        de_html = '<p><a role="button">Country version:</a> Germany</p>'
+        self.assertEqual(xhm_core.parse_google_country_from_terms_html(iran_html), "Iran")
+        self.assertFalse(xhm_core._is_google_region_clean("Iran"))
+        self.assertEqual(xhm_core.parse_google_country_from_terms_html(de_html), "Germany")
+        self.assertTrue(xhm_core._is_google_region_clean("Germany"))
+        self.assertIsNone(xhm_core._is_google_region_clean(""))
+
+        # Regression: Country version on policies.google.com/terms appears past 450 KB;
+        # ensure _http_get_via_local_proxy reads past 256 KB and decompresses gzip.
+        import gzip as _gzip
+        large_html = ("<div>" + ("x" * 500000) + '<a role="button">Country version:</a> Netherlands</div>').encode("utf-8")
+        gz_payload = _gzip.compress(large_html)
+
+        class _FakeGzResp:
+            status = 200
+            headers = {"Content-Encoding": "gzip"}
+            def __init__(self, payload):
+                self._buf = payload
+                self._pos = 0
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self, n=-1):
+                if n is None or n < 0:
+                    chunk = self._buf[self._pos:]
+                    self._pos = len(self._buf)
+                    return chunk
+                chunk = self._buf[self._pos:self._pos + n]
+                self._pos += len(chunk)
+                return chunk
+
+        class _FakeOpener:
+            def open(self, req, timeout=6.0):
+                return _FakeGzResp(gz_payload)
+
+        with mock.patch("xhm_core.urllib.request.build_opener", return_value=_FakeOpener()):
+            code, body, _ = xhm_core._http_get_via_local_proxy(19851, "https://policies.google.com/terms?hl=en", timeout=4.0)
+        self.assertEqual(code, 200)
+        self.assertEqual(xhm_core.parse_google_country_from_terms_html(body), "Netherlands")
+
 
 class TestEnvGnomeAndTrafficTracker(_IsolatedXhmTestCase):
     def test_proxy_env_script_dynamic_ports_and_shell_syntax(self):
@@ -1230,6 +1388,99 @@ class TestProxyManagerLifecycle(_IsolatedXhmTestCase):
         self.assertTrue(ok)
         self.assertTrue(mgr.tun_armed)
 
+    def test_proxy_chain_failover_config_and_manager_auto_failover(self):
+        ssh_node = xhm_core.CustomConfigStore.add_node_from_link("ssh://user:pass@1.2.3.4:2053#MySSH")
+        exit_a = xhm_core.CustomConfigStore.add_node_from_link(
+            "vless://11111111-1111-1111-1111-111111111111@a.example.com:443?security=tls&sni=a.example.com#ExitA"
+        )
+        exit_b = xhm_core.CustomConfigStore.add_node_from_link(
+            "vless://22222222-2222-2222-2222-222222222222@b.example.com:443?security=tls&sni=b.example.com#ExitB"
+        )
+        saved = xhm_core.save_proxy_chain_config({
+            "enabled": True,
+            "mode": "split",
+            "exit_node_id": exit_a["id"],
+            "exit_node_tag": "ExitA",
+            "domains": ["gemini.google.com"],
+            "auto_failover": True,
+            "fallback_exit_ids": [exit_a["id"], exit_b["id"], exit_b["id"], ""],
+        })
+        self.assertTrue(saved["auto_failover"])
+        self.assertEqual(saved["fallback_exit_ids"], [exit_b["id"]])
+
+        mgr = self._make_manager()
+        mgr.connected = True
+        mgr.active_node = ssh_node
+        mgr._path_healthy = True
+        mgr._active_chain_info = {
+            "active": True,
+            "mode": "split",
+            "exit_node_id": exit_a["id"],
+            "exit_node_tag": "ExitA",
+            "domain_count": 1,
+            "auto_failover": True,
+            "fallback_count": 1,
+            "last_failover": "",
+            "warning": "",
+        }
+        mgr._last_chain_check = 0.0
+        mgr._last_chain_failover = 0.0
+
+        with mock.patch("xhm_core.probe_active_chain_exit", return_value=False), \
+             mock.patch("xhm_core.select_working_fallback_exit", return_value=exit_b) as mock_pick, \
+             mock.patch.object(mgr, "start", return_value=True) as mock_start:
+            # 1st failure increments streak (1/2), no failover yet
+            mgr._run_chain_health_check()
+            self.assertEqual(mgr._chain_fail_streak, 1)
+            mock_pick.assert_not_called()
+
+            # Allow next check past interval; 2nd failure triggers failover to ExitB
+            mgr._last_chain_check = 0.0
+            mgr._run_chain_health_check()
+            mock_pick.assert_called_once()
+            mock_start.assert_called_once_with(ssh_node)
+
+        updated = xhm_core.load_proxy_chain_config()
+        self.assertEqual(updated["exit_node_id"], exit_b["id"])
+        self.assertEqual(updated["exit_node_tag"], "ExitB")
+        self.assertEqual(updated["fallback_exit_ids"], [exit_a["id"]])
+        self.assertIn("ExitB", mgr.get_proxy_chain_runtime()["last_failover"])
+
+        # Cooldown suppresses immediate second failover even after 2 failures
+        mgr._chain_fail_streak = xhm_core.CHAIN_FAILOVER_THRESHOLD - 1
+        mgr._last_chain_check = 0.0
+        with mock.patch("xhm_core.probe_active_chain_exit", return_value=False), \
+             mock.patch.object(mgr, "failover_chain_exit") as mock_failover:
+            mgr._run_chain_health_check()
+            mock_failover.assert_not_called()
+
+    def test_fetch_subscription_proxy_port_fallback(self):
+        vless_line = "vless://11111111-1111-1111-1111-111111111111@srv.example.com:443?security=none#SubNode"
+
+        class _FakeResp:
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return vless_line.encode("utf-8")
+
+        class _FakeOpener:
+            def __init__(self, should_fail):
+                self.should_fail = should_fail
+            def open(self, req, timeout=12):
+                if self.should_fail:
+                    raise OSError("proxy down")
+                return _FakeResp()
+
+        with mock.patch("xhm_core.urllib.request.build_opener", return_value=_FakeOpener(False)) as mock_opener:
+            nodes = xhm_core.fetch_subscription("https://example.com/sub.txt", default_name="S", http_proxy_port=19851)
+            self.assertEqual(len(nodes), 1)
+            mock_opener.assert_called_once()
+
+        with mock.patch("xhm_core.urllib.request.build_opener", return_value=_FakeOpener(True)), \
+             mock.patch("xhm_core.urllib.request.urlopen", return_value=_FakeResp()) as mock_direct:
+            nodes2 = xhm_core.fetch_subscription("https://example.com/sub.txt", default_name="S", http_proxy_port=19851)
+            self.assertEqual(len(nodes2), 1)
+            mock_direct.assert_called_once()
+
 
 class TestWebServerApi(_IsolatedXhmTestCase):
     def setUp(self):
@@ -1501,6 +1752,165 @@ class TestWebServerApi(_IsolatedXhmTestCase):
             self.assertTrue(p_json["dns_hosts"]["enabled"])
             mock_start.assert_called_once_with(self.test_mgr.active_node)
 
+    def test_api_proxy_chain_get_save_reject_incompatible_test_and_scan(self):
+        ssh_node = xhm_core.CustomConfigStore.add_node_from_link("ssh://user:pass@1.2.3.4:2053#MySSH")
+        vless_node = xhm_core.CustomConfigStore.add_node_from_link(
+            "vless://11111111-1111-1111-1111-111111111111@exit.example.com:443?security=tls&sni=exit.example.com#NL-VLESS"
+        )
+        hy2_node = xhm_core.CustomConfigStore.add_node_from_link("hysteria2://secret@hy.example.com:443?sni=hy.example.com#Hy2")
+
+        st_code, _, st_body = self._request("GET", "/api/status")
+        self.assertEqual(st_code, 200)
+        st_json = json.loads(st_body.decode("utf-8"))
+        self.assertIn("proxy_chain", st_json)
+        self.assertIn("proxy_chain_runtime", st_json)
+
+        g_code, _, g_body = self._request("GET", "/api/proxy-chain")
+        self.assertEqual(g_code, 200)
+        g_json = json.loads(g_body.decode("utf-8"))
+        self.assertIn("presets", g_json)
+        self.assertIn("gemini", g_json["presets"])
+
+        self.test_mgr.connected = True
+        self.test_mgr.active_node = ssh_node
+
+        # Reject incompatible UDP-only exit on SSH primary
+        bad_code, _, bad_body = self._request(
+            "POST",
+            "/api/proxy-chain",
+            body={"enabled": True, "mode": "split", "exit_node_id": hy2_node["id"], "domains": ["gemini.google.com"]},
+        )
+        self.assertEqual(bad_code, 400)
+        self.assertIn("TCP", bad_body.decode("utf-8"))
+
+        # Save valid Split chain & verify core reloads
+        with mock.patch.object(self.test_mgr, "start", return_value=True) as mock_start:
+            ok_code, _, ok_body = self._request(
+                "POST",
+                "/api/proxy-chain",
+                body={"enabled": True, "mode": "split", "exit_node_id": vless_node["id"], "domains": ["gemini.google.com"]},
+            )
+            self.assertEqual(ok_code, 200)
+            ok_json = json.loads(ok_body.decode("utf-8"))
+            self.assertTrue(ok_json["success"])
+            self.assertTrue(ok_json["reloaded"])
+            self.assertEqual(ok_json["proxy_chain"]["exit_node_tag"], "NL-VLESS")
+            mock_start.assert_called_once_with(self.test_mgr.active_node)
+
+        # Mock test & scan endpoints
+        fake_probe = {
+            "id": vless_node["id"],
+            "tag": "NL-VLESS",
+            "reachable": True,
+            "exit_ip": "1.1.1.1",
+            "exit_country": "NL",
+            "google_region": "Netherlands",
+            "google_clean": True,
+            "gemini_http_code": 200,
+            "gemini_ready": True,
+            "latency_ms": 210,
+        }
+        with mock.patch.object(xhm_core, "test_chain_exit_node", return_value=fake_probe) as mock_test:
+            t_code, _, t_body = self._request("POST", "/api/proxy-chain/test", body={"exit_node_id": vless_node["id"]})
+            self.assertEqual(t_code, 200)
+            t_json = json.loads(t_body.decode("utf-8"))
+            self.assertTrue(t_json["result"]["gemini_ready"])
+            mock_test.assert_called_once()
+
+        with mock.patch.object(xhm_core, "scan_clean_exit_nodes", return_value={"tested": 1, "clean_count": 1, "results": [fake_probe]}) as mock_scan:
+            s_code, _, s_body = self._request("POST", "/api/proxy-chain/scan", body={"max_candidates": 8})
+            self.assertEqual(s_code, 200)
+            s_json = json.loads(s_body.decode("utf-8"))
+            self.assertEqual(s_json["clean_count"], 1)
+            mock_scan.assert_called_once()
+
+    def test_api_community_subscriptions_and_chain_failover(self):
+        g_code, _, g_body = self._request("GET", "/api/community-subscriptions")
+        self.assertEqual(g_code, 200)
+        g_json = json.loads(g_body.decode("utf-8"))
+        self.assertIn("security_notice", g_json)
+        self.assertGreaterEqual(len(g_json["sources"]), 3)
+        self.assertFalse(g_json["sources"][0]["added"])
+
+        bad_code, _, _ = self._request("POST", "/api/community-subscriptions/import", body={"source_id": "unknown-src"})
+        self.assertEqual(bad_code, 400)
+
+        src = g_json["sources"][0]
+        fake_node = _wrap_node("vless://33333333-3333-3333-3333-333333333333@pub.example.com:443?security=tls&sni=pub.example.com#PubVLESS")
+        fake_node["profile"] = src["name"]
+        fake_node["profile_id"] = "subscription"
+        fake_node["subscription_url"] = src["url"]
+        fake_node["is_custom"] = False
+
+        with mock.patch("xhm_core.fetch_subscription", return_value=[fake_node]):
+            imp_code, _, imp_body = self._request("POST", "/api/community-subscriptions/import", body={"source_id": src["id"]})
+            self.assertEqual(imp_code, 200)
+            imp_json = json.loads(imp_body.decode("utf-8"))
+            self.assertTrue(imp_json["success"])
+            self.assertEqual(imp_json["count"], 1)
+
+        g2_code, _, g2_body = self._request("GET", "/api/community-subscriptions")
+        self.assertEqual(g2_code, 200)
+        g2_json = json.loads(g2_body.decode("utf-8"))
+        self.assertTrue(g2_json["sources"][0]["added"])
+
+        with mock.patch.object(self.test_mgr, "failover_chain_exit", return_value=(True, "Switched exit node to ExitB", {"enabled": True, "exit_node_tag": "ExitB"})):
+            f_code, _, f_body = self._request("POST", "/api/proxy-chain/failover", body={})
+            self.assertEqual(f_code, 200)
+            f_json = json.loads(f_body.decode("utf-8"))
+            self.assertTrue(f_json["success"])
+            self.assertIn("ExitB", f_json["message"])
+
+    def test_is_community_node_and_bulk_delete_with_tombstones(self):
+        c_node = xhm_core.CustomConfigStore.add_node_from_link(
+            "vless://11111111-1111-1111-1111-111111111111@my.example.com:443?security=none#MyServer"
+        )
+        comm_src = xhm_core.COMMUNITY_SUBSCRIPTION_SOURCES[0]
+        sub_n1 = _wrap_node("vless://22222222-2222-2222-2222-222222222222@c1.example.com:443?security=none#Free1")
+        sub_n2 = _wrap_node("vless://33333333-3333-3333-3333-333333333333@c2.example.com:443?security=none#Free2")
+        for sn in (sub_n1, sub_n2):
+            sn["profile"] = comm_src["name"]
+            sn["profile_id"] = "subscription"
+            sn["subscription_url"] = comm_src["url"]
+            sn["is_custom"] = False
+
+        with mock.patch("xhm_core.fetch_subscription", return_value=[sub_n1, sub_n2]):
+            cnt, _ = xhm_core.CustomConfigStore.add_subscription(comm_src["url"], name=comm_src["name"])
+            self.assertEqual(cnt, 2)
+
+        loaded = xhm_core.load_all_nodes()
+        by_id = {n["id"]: n for n in loaded}
+        self.assertFalse(by_id[c_node["id"]]["is_community"])
+        self.assertTrue(by_id[sub_n1["id"]]["is_community"])
+
+        deleted = xhm_core.CustomConfigStore.delete_nodes_bulk([c_node["id"], sub_n1["id"]])
+        self.assertEqual(deleted, 2)
+        remaining = xhm_core.load_all_nodes()
+        self.assertEqual([n["id"] for n in remaining], [sub_n2["id"]])
+
+        # Verify tombstone keeps deleted community node gone after subscription refresh
+        with mock.patch("xhm_core.fetch_subscription", return_value=[sub_n1, sub_n2]):
+            synced, _ = xhm_core.CustomConfigStore.update_all_subscriptions()
+            self.assertEqual(synced, 1)
+        self.assertEqual([n["id"] for n in xhm_core.load_all_nodes()], [sub_n2["id"]])
+
+    def test_api_delete_configs_bulk(self):
+        n1 = xhm_core.CustomConfigStore.add_node_from_link(
+            "vless://11111111-1111-1111-1111-111111111111@b1.example.com:443?security=none#Bulk1"
+        )
+        n2 = xhm_core.CustomConfigStore.add_node_from_link(
+            "vless://22222222-2222-2222-2222-222222222222@b2.example.com:443?security=none#Bulk2"
+        )
+        bad_code, _, _ = self._request("POST", "/api/delete-configs-bulk", body={"ids": []})
+        self.assertEqual(bad_code, 400)
+
+        ok_code, _, ok_body = self._request("POST", "/api/delete-configs-bulk", body={"ids": [n1["id"], n2["id"]]})
+        self.assertEqual(ok_code, 200)
+        ok_json = json.loads(ok_body.decode("utf-8"))
+        self.assertTrue(ok_json["success"])
+        self.assertEqual(ok_json["deleted"], 2)
+        self.assertEqual(xhm_core.load_all_nodes(), [])
+
 
 class TestCliAndTuiHelpers(_IsolatedXhmTestCase):
     def test_ping_sni_for_node(self):
@@ -1641,11 +2051,27 @@ class TestWebUiAssets(unittest.TestCase):
         self.assertIn("path_healthy", html)
         self.assertIn("Path unhealthy", html)
 
-        for modal_id in ("addModal", "inspectorModal", "subsModal", "trafficModal", "dnsHostsModal", "confirmModal", "updateModal"):
+        for modal_id in ("addModal", "inspectorModal", "subsModal", "trafficModal", "dnsHostsModal", "proxyChainModal", "confirmModal", "updateModal"):
             self.assertRegex(html, rf'id="{modal_id}"[^>]*role="dialog"[^>]*aria-modal="true"')
         self.assertIn('id="swDnsHosts"', html)
         self.assertIn('id="btnOpenDnsHosts"', html)
         self.assertIn("dns_hosts", html)
+        self.assertIn('id="swProxyChain"', html)
+        self.assertIn('id="btnOpenProxyChain"', html)
+        self.assertIn('id="chkProxyChainFailover"', html)
+        self.assertIn('id="communitySubsList"', html)
+        self.assertIn('id="serverScopeTabs"', html)
+        self.assertIn('id="bulkActionBar"', html)
+        self.assertIn('id="langToggleBtn"', html)
+        self.assertIn('id="langMenu"', html)
+        self.assertIn("LANG_META", html)
+        self.assertIn("ru:", html)
+        self.assertIn("zh:", html)
+        self.assertIn("_updateCardPingDom", html)
+        self.assertIn("delete-configs-bulk", html)
+        self.assertIn("toggleLanguage", html)
+        self.assertIn("community-subscriptions", html)
+        self.assertIn("proxy_chain", html)
         self.assertIn('id="updatePill"', html)
 
         style_m = re.search(r"<style>(.*?)</style>", html, re.S)
@@ -1894,6 +2320,49 @@ class TestGitUpdateAndInstaller(_IsolatedXhmTestCase):
         output = out_buf.getvalue()
         self.assertIn("[UPDATE]", output)
         self.assertIn("2222222", output)
+
+    def test_cli_chain_status_on_off_and_test(self):
+        vless_node = xhm_core.CustomConfigStore.add_node_from_link(
+            "vless://11111111-1111-1111-1111-111111111111@exit.example.com:443?security=tls&sni=exit.example.com#NL-VLESS"
+        )
+        xhm_core.save_proxy_chain_config({
+            "enabled": False,
+            "mode": "split",
+            "exit_node_id": vless_node["id"],
+            "exit_node_tag": "NL-VLESS",
+            "domains": ["gemini.google.com"],
+        })
+        fake_mgr = mock.MagicMock()
+        fake_mgr.connected = True
+        fake_mgr.proxy_port = 10850
+        fake_mgr.active_node = {"tag": "MySSH", "type": "ssh", "server": "1.2.3.4", "port": 2053}
+        fake_mgr.get_proxy_chain_runtime.return_value = {"active": False, "warning": ""}
+
+        out_on = io.StringIO()
+        with contextlib.redirect_stdout(out_on):
+            with self.assertRaises(SystemExit) as cm:
+                cli_mod.handle_cli_args(argparse.Namespace(command="chain", target="on", check=False), fake_mgr)
+        self.assertEqual(cm.exception.code, 0)
+        self.assertIn("[ON]", out_on.getvalue())
+        self.assertTrue(xhm_core.load_proxy_chain_config()["enabled"])
+        fake_mgr.start.assert_called_once_with(fake_mgr.active_node)
+
+        out_off = io.StringIO()
+        with contextlib.redirect_stdout(out_off):
+            with self.assertRaises(SystemExit) as cm2:
+                cli_mod.handle_cli_args(argparse.Namespace(command="chain", target="off", check=False), fake_mgr)
+        self.assertEqual(cm2.exception.code, 0)
+        self.assertIn("[OFF]", out_off.getvalue())
+        self.assertFalse(xhm_core.load_proxy_chain_config()["enabled"])
+
+        fake_mgr.failover_chain_exit.return_value = (True, "Switched exit node to NL-VLESS", {"enabled": True})
+        out_fo = io.StringIO()
+        with contextlib.redirect_stdout(out_fo):
+            with self.assertRaises(SystemExit) as cm3:
+                cli_mod.handle_cli_args(argparse.Namespace(command="chain", target="failover", check=False), fake_mgr)
+        self.assertEqual(cm3.exception.code, 0)
+        self.assertIn("[OK]", out_fo.getvalue())
+        fake_mgr.failover_chain_exit.assert_called_once()
 
     def test_install_script_syntax_and_isolated_home_install_and_bootstrap(self):
         install_sh = os.path.join(REPO_ROOT, "install.sh")

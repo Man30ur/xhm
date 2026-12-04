@@ -434,6 +434,13 @@ def handle_cli_args(args, manager: ProxyManager):
             print(f"Traffic:      Down {traffic.get('down_total_fmt', '0 B')} ({traffic.get('down_speed_fmt', '0 B/s')}) | Up {traffic.get('up_total_fmt', '0 B')} ({traffic.get('up_speed_fmt', '0 B/s')})")
             print(f"System Proxy: {'ENABLED' if get_gnome_proxy_state(manager.proxy_port) else 'DISABLED'}")
             print(f"TUN Mode:     {'ENABLED (xhm-tun)' if xhm_core.is_tun_active() else 'DISABLED'}")
+            chain_cfg = xhm_core.load_proxy_chain_config()
+            chain_rt = manager.get_proxy_chain_runtime()
+            if chain_cfg.get("enabled"):
+                c_tag = chain_rt.get("exit_node_tag") or chain_cfg.get("exit_node_tag") or chain_cfg.get("exit_node_id") or "-"
+                c_mode = str(chain_cfg.get("mode", "split")).upper()
+                c_warn = f" (BYPASSED: {chain_rt['warning']})" if chain_rt.get("warning") else ""
+                print(f"Proxy Chain:  ENABLED ({c_mode} -> {c_tag}){c_warn}")
             print(f"Core Engine:  {manager.core_name or 'Xray Core'}")
             print(f"Uptime:       {uptime}")
         else:
@@ -572,11 +579,116 @@ def handle_cli_args(args, manager: ProxyManager):
             print(f"Manual update: {res['update_command']}")
         sys.exit(0 if res.get("success") else 1)
 
+    elif cmd == "chain":
+        sub = (args.target or "status").strip().lower()
+        cfg = xhm_core.load_proxy_chain_config()
+
+        if sub in ("status", "show", "info"):
+            rt = manager.get_proxy_chain_runtime()
+            fb_cnt = len(cfg.get("fallback_exit_ids") or [])
+            print("\n" + "=" * 54)
+            print(f"Proxy Chain:   {'ENABLED' if cfg.get('enabled') else 'DISABLED'}")
+            print(f"Mode:          {str(cfg.get('mode', 'split')).upper()}")
+            print(f"Exit Node:     {cfg.get('exit_node_tag') or cfg.get('exit_node_id') or '(none selected)'}")
+            print(f"Domains:       {len(cfg.get('domains') or [])}")
+            print(f"Auto-Failover: {'ENABLED' if cfg.get('auto_failover') else 'DISABLED'} ({fb_cnt} backup{'s' if fb_cnt != 1 else ''})")
+            if rt.get("last_failover"):
+                print(f"Last Failover: {rt['last_failover']}")
+            if manager.connected:
+                if rt.get("active"):
+                    print(f"Runtime:       ACTIVE ({manager.active_node.get('tag', 'Entry')} -> {rt.get('exit_node_tag', '')})")
+                elif rt.get("warning"):
+                    print(f"Runtime:       BYPASSED ({rt.get('warning')})")
+            print("=" * 54 + "\n")
+            sys.exit(0)
+
+        elif sub in ("on", "enable", "start"):
+            exit_node = xhm_core.resolve_chain_exit_node(cfg)
+            ok_compat, compat_err = xhm_core.check_chain_compatibility(
+                manager.active_node if manager.connected else None,
+                exit_node,
+            )
+            if not ok_compat:
+                print(f"[!] {compat_err}")
+                sys.exit(1)
+            try:
+                saved = xhm_core.save_proxy_chain_config({
+                    "enabled": True,
+                    "exit_node_tag": (exit_node or {}).get("tag") or cfg.get("exit_node_tag", ""),
+                })
+            except ValueError as e:
+                print(f"[!] {e}")
+                sys.exit(1)
+            if manager.connected and manager.active_node:
+                manager.start(manager.active_node)
+            print(f"[ON] Proxy Chain enabled ({saved['mode'].upper()} -> {saved.get('exit_node_tag') or saved.get('exit_node_id')}).")
+            sys.exit(0)
+
+        elif sub in ("off", "disable", "stop"):
+            was_enabled = bool(cfg.get("enabled"))
+            xhm_core.save_proxy_chain_config({"enabled": False})
+            if was_enabled and manager.connected and manager.active_node:
+                manager.start(manager.active_node)
+            print("[OFF] Proxy Chain disabled.")
+            sys.exit(0)
+
+        elif sub == "test":
+            if not manager.connected:
+                print("[!] Connect to a primary server first ('xhm on').")
+                sys.exit(1)
+            exit_node = xhm_core.resolve_chain_exit_node(cfg)
+            ok_compat, compat_err = xhm_core.check_chain_compatibility(manager.active_node, exit_node)
+            if not ok_compat:
+                print(f"[!] {compat_err}")
+                sys.exit(1)
+            print(f"Testing chain: {manager.active_node.get('tag', 'Entry')} -> {exit_node.get('tag', 'Exit')} ...")
+            res = xhm_core.test_chain_exit_node(exit_node, manager.proxy_port)
+            if not res.get("reachable"):
+                print(f"[!] Unreachable: {res.get('error') or 'connection failed'}")
+                sys.exit(1)
+            print(f"Exit IP:       {res.get('exit_ip')} ({res.get('exit_country') or '?'})")
+            print(f"Google Region: {res.get('google_region') or 'Unknown'} (Clean: {res.get('google_clean')})")
+            print(f"Gemini HTTP:   {res.get('gemini_http_code')} (Ready: {res.get('gemini_ready')})")
+            print(f"Latency:       {res.get('latency_ms')} ms")
+            sys.exit(0)
+
+        elif sub == "scan":
+            if not manager.connected:
+                print("[!] Connect to a primary server first ('xhm on').")
+                sys.exit(1)
+            print(f"Scanning compatible exit nodes through {manager.active_node.get('tag', 'Entry')}...")
+            scan_res = xhm_core.scan_clean_exit_nodes(manager.active_node, manager.proxy_port)
+            results = scan_res.get("results") or []
+            if not results:
+                print(f"[!] {scan_res.get('message') or 'No exit nodes responded.'}")
+                sys.exit(1)
+            print(f"\nTested {scan_res.get('tested', 0)} node(s) — Clean: {scan_res.get('clean_count', 0)}")
+            print("-" * 72)
+            for idx, r in enumerate(results, 1):
+                status = "GEMINI OK" if r.get("gemini_ready") else ("CLEAN" if r.get("google_clean") else ("BLOCKED" if r.get("google_clean") is False else ("LIVE" if r.get("reachable") else "DEAD")))
+                lat = f"{r['latency_ms']}ms" if r.get("latency_ms") is not None else "-"
+                reg = r.get("google_region") or r.get("exit_country") or "-"
+                print(f"{idx:2d}. [{status:9}] {r.get('tag', '')[:28]:28} | {lat:7} | Google: {reg}")
+            print("-" * 72 + "\n")
+            sys.exit(0)
+
+        elif sub == "failover":
+            ok, msg, _ = manager.failover_chain_exit(reason="CLI manual failover")
+            if ok:
+                print(f"[OK] {msg}")
+                sys.exit(0)
+            print(f"[!] {msg}")
+            sys.exit(1)
+
+        else:
+            print(f"[!] Unknown chain subcommand '{sub}'. Use: status, on, off, test, scan, failover")
+            sys.exit(1)
+
 
 def main():
     parser = argparse.ArgumentParser(description="Xray Terminal Proxy Manager (XHM)")
-    parser.add_argument("command", nargs="?", choices=["on", "off", "toggle", "status", "list", "stop", "start", "gui", "web", "tun", "vpn", "update"], help="CLI command")
-    parser.add_argument("target", nargs="?", help="Server name or IP for 'on' command")
+    parser.add_argument("command", nargs="?", choices=["on", "off", "toggle", "status", "list", "stop", "start", "gui", "web", "tun", "vpn", "update", "chain"], help="CLI command")
+    parser.add_argument("target", nargs="?", help="Server/IP for 'on', or subcommand for 'tun'/'chain'")
     parser.add_argument("--check", action="store_true", help="Check upstream Git updates without modifying files")
     args = parser.parse_args()
 

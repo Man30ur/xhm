@@ -721,6 +721,287 @@
       background: rgba(244, 63, 94, 0.16);
     }
 
+    /* Multi-Hop Proxy Chain UI */
+    .chain-route-pill {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 6px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      color: var(--accent-emerald-text);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      text-align: left;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .chain-route-pill.visible {
+      display: flex;
+    }
+    .chain-route-pill.warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.38);
+      color: var(--accent-amber-text);
+    }
+    .chain-route-pill:hover {
+      background: rgba(16, 185, 129, 0.2);
+    }
+    .chain-route-pill.warn:hover {
+      background: rgba(245, 158, 11, 0.22);
+    }
+    .chain-route-path {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+      flex: 1;
+    }
+    .chain-route-tag {
+      font-size: 9px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      flex-shrink: 0;
+      letter-spacing: 0.3px;
+    }
+
+    .chain-modal-box {
+      width: 680px;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+    .chain-section-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chain-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+    .chain-select {
+      width: 100%;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 8px 10px;
+      color: var(--text-main);
+      font-size: 12px;
+      outline: none;
+    }
+    .chain-select:focus {
+      border-color: var(--focus-ring);
+    }
+    .chain-mode-group {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .chain-mode-btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-card);
+      border-radius: 8px;
+      padding: 8px 10px;
+      color: var(--text-muted);
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+    }
+    .chain-mode-btn:hover {
+      border-color: var(--border-subtle);
+      color: var(--text-main);
+    }
+    .chain-mode-btn.active {
+      background: rgba(37, 99, 235, 0.18);
+      border-color: var(--accent-blue);
+      color: var(--text-main);
+    }
+    .chain-mode-title {
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .chain-mode-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .chain-presets-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .chain-domains-ta {
+      width: 100%;
+      min-height: 92px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 7px;
+      padding: 8px 10px;
+      color: var(--text-main);
+      font-size: 12px;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+      line-height: 1.45;
+      resize: vertical;
+      outline: none;
+    }
+    .chain-domains-ta:focus {
+      border-color: var(--focus-ring);
+    }
+    .chain-test-card {
+      display: none;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border-card);
+      font-size: 12px;
+      color: var(--text-main);
+      gap: 6px;
+      flex-direction: column;
+    }
+    .chain-test-card.visible {
+      display: flex;
+    }
+    .chain-scan-list {
+      display: none;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 200px;
+      overflow-y: auto;
+      padding-right: 2px;
+    }
+    .chain-scan-list.visible {
+      display: flex;
+    }
+    .chain-scan-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-card);
+      border-radius: 7px;
+      font-size: 12px;
+    }
+    .chain-scan-meta {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .chain-scan-title {
+      font-weight: 600;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .chain-scan-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    .chain-pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .chain-pill.ok {
+      background: rgba(16, 185, 129, 0.2);
+      color: var(--accent-emerald-text);
+    }
+    .chain-pill.bad {
+      background: rgba(244, 63, 94, 0.2);
+      color: var(--accent-rose-text);
+    }
+    .chain-pill.warn {
+      background: rgba(245, 158, 11, 0.2);
+      color: var(--accent-amber-text);
+    }
+    .chain-failover-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border-card);
+      flex-wrap: wrap;
+    }
+    .community-subs-box {
+      margin-top: 6px;
+      padding: 10px 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .community-notice {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--accent-amber-text);
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 7px;
+      padding: 7px 9px;
+    }
+    .community-sub-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-card);
+      border-radius: 8px;
+    }
+    .community-sub-info {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .community-sub-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .community-sub-note {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
     .btn-copy-cli {
       width: 100%;
       background: rgba(255, 255, 255, 0.04);
@@ -2152,6 +2433,195 @@
         scroll-behavior: auto !important;
       }
     }
+
+    /* Language Switcher, Scope Tabs, Bulk Selection & RTL Support */
+    .lang-picker-wrap {
+      margin-inline-start: auto;
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+    }
+    .lang-toggle-btn {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .lang-toggle-btn:hover {
+      background: rgba(255, 255, 255, 0.12);
+      border-color: var(--accent-blue);
+    }
+    .lang-flag-svg {
+      width: 18px;
+      height: 12px;
+      border-radius: 2px;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
+      flex-shrink: 0;
+      display: block;
+    }
+    .lang-caret {
+      opacity: 0.75;
+      flex-shrink: 0;
+    }
+    .lang-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      inset-inline-end: 0;
+      min-width: 146px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: 10px;
+      padding: 4px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      display: none;
+      flex-direction: column;
+      gap: 2px;
+      z-index: 1200;
+    }
+    .lang-menu.open {
+      display: flex;
+    }
+    .lang-menu-item {
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 7px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      text-align: start;
+      transition: background-color 0.12s ease;
+    }
+    .lang-menu-item:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .lang-menu-item.active {
+      background: rgba(37, 99, 235, 0.25);
+      color: #ffffff;
+    }
+    .lang-menu-code {
+      margin-inline-start: auto;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+    }
+
+    .scope-tabs-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-card);
+      border-radius: 10px;
+      padding: 3px;
+    }
+    .scope-tab-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 7px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .scope-tab-btn:hover {
+      color: var(--text-main);
+    }
+    .scope-tab-btn.active {
+      background: var(--accent-primary);
+      color: #ffffff;
+    }
+    .scope-tab-count {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      color: inherit;
+    }
+
+    .bulk-action-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      background: var(--bg-card);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 10px;
+    }
+    .bulk-action-bar.visible {
+      display: flex;
+    }
+    .bulk-bar-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .btn-danger-outline {
+      color: var(--accent-rose-text);
+      border-color: rgba(244, 63, 94, 0.38);
+    }
+    .btn-danger-outline:hover:not(:disabled) {
+      background: rgba(244, 63, 94, 0.16);
+      border-color: var(--accent-rose);
+    }
+    .node-select-chk {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent-blue);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .node-card.bulk-checked {
+      border-color: var(--accent-blue);
+      background: rgba(59, 130, 246, 0.1);
+    }
+
+    html[dir="rtl"] body {
+      font-family: 'Vazirmatn', 'IRANSans', 'Vazir', 'Tahoma', 'DejaVu Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    html[dir="rtl"] #sidebar {
+      border-right: none;
+      border-left: 1px solid var(--border-card);
+    }
+    html[dir="rtl"] .active-endpoint,
+    html[dir="rtl"] .node-endpoint,
+    html[dir="rtl"] .footer-port-btn,
+    html[dir="rtl"] .sub-url,
+    html[dir="rtl"] .dns-host-input,
+    html[dir="rtl"] .chain-domains-ta,
+    html[dir="rtl"] #logsTerminal,
+    html[dir="rtl"] code {
+      direction: ltr;
+      unicode-bidi: isolate;
+      text-align: left;
+    }
+    html[dir="rtl"] .chain-mode-btn {
+      text-align: right;
+    }
   </style>
 </head>
 <body>
@@ -2162,11 +2632,15 @@
       <div class="brand-icon">
         <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
       </div>
-      <div class="brand-title">XHM Manager</div>
+      <div class="brand-title" data-i18n="brandTitle">XHM Manager</div>
       <button type="button" class="update-pill" id="updatePill" onclick="openUpdateModal()" title="New Git update available" aria-label="Software update available">
         <span class="update-pill-dot" aria-hidden="true"></span>
-        <span id="updatePillLabel">Update</span>
+        <span id="updatePillLabel" data-i18n="update">Update</span>
       </button>
+      <div class="lang-picker-wrap" id="langPickerWrap">
+        <button type="button" class="lang-toggle-btn" id="langToggleBtn" onclick="toggleLangMenu(event)" aria-haspopup="listbox" aria-expanded="false" title="Select Language" aria-label="Select language"></button>
+        <div class="lang-menu" id="langMenu" role="listbox" aria-label="Languages"></div>
+      </div>
     </div>
 
     <!-- Unified Status & Connection Card -->
@@ -2182,12 +2656,16 @@
       <div>
         <div class="active-tag" id="activeTag" dir="auto">No Active Proxy</div>
         <div class="active-endpoint" id="activeEndpoint">Select a server from the list</div>
+        <button type="button" class="chain-route-pill" id="chainRoutePill" onclick="openProxyChainModal()" title="Multi-hop Proxy Chain active — click to configure">
+          <span class="chain-route-path" id="chainRoutePath">Entry &rarr; Exit</span>
+          <span class="chain-route-tag" id="chainRouteTag">SPLIT</span>
+        </button>
       </div>
 
       <div id="webTestRow" style="display: none; align-items: center; justify-content: space-between; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.06);">
         <button type="button" class="btn-check-web" id="btnTestWeb" onclick="testRealConnectivity()">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-          <span>Test Speed</span>
+          <span data-i18n="testSpeed">Test Speed</span>
         </button>
         <span id="webTestResult" style="font-size: 11px; font-family: monospace; color: var(--text-muted);"></span>
       </div>
@@ -2197,7 +2675,7 @@
           <span>Connect</span>
         </button>
         <button type="button" class="btn-view-logs-inline" id="btnViewLogsInline" onclick="if(!document.getElementById('logsDrawer').classList.contains('open')) toggleLogsDrawer();" title="Inspect core error logs">
-          <span>View Logs</span>
+          <span data-i18n="viewLogs">View Logs</span>
         </button>
       </div>
     </div>
@@ -2207,22 +2685,22 @@
       <div class="speed-grid">
         <div class="speed-item speed-down">
           <div class="speed-label">
-            <svg style="width: 12px; height: 12px; fill: currentColor;" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
-            <span>Download</span>
+            <svg style="width: 12px; height: 12px; fill: currentColor;" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v2H5z"/></svg>
+            <span data-i18n="download">Download</span>
           </div>
           <div class="speed-val" id="downSpeedVal">0 B/s</div>
         </div>
         <div class="speed-item speed-up">
           <div class="speed-label">
             <svg style="width: 12px; height: 12px; fill: currentColor;" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 15h4v6h6v-6h4l-7-7-7 7zm14-10v-2H5v2h14z"/></svg>
-            <span>Upload</span>
+            <span data-i18n="upload">Upload</span>
           </div>
           <div class="speed-val" id="upSpeedVal">0 B/s</div>
         </div>
       </div>
       <div class="usage-row">
-        <span>Down: <strong id="downTotalVal" style="color: var(--text-main);">0 B</strong></span>
-        <span>Up: <strong id="upTotalVal" style="color: var(--text-main);">0 B</strong></span>
+        <span><span data-i18n="downLabel">Down</span>: <strong id="downTotalVal" style="color: var(--text-main);">0 B</strong></span>
+        <span><span data-i18n="upLabel">Up</span>: <strong id="upTotalVal" style="color: var(--text-main);">0 B</strong></span>
       </div>
     </div>
 
@@ -2231,7 +2709,7 @@
       <div class="control-item" id="tunControlItem" title="Routes all system traffic via virtual network adapter (xhm-tun)">
         <div class="control-item-meta">
           <div class="control-item-title">
-            <span>TUN Mode</span>
+            <span data-i18n="tunMode">TUN Mode</span>
             <span class="control-badge-mini" id="tunModeBadge">xhm-tun</span>
           </div>
           <div class="control-item-hint" id="tunControlHint">Pre-arm or start full-device tunnel</div>
@@ -2244,7 +2722,7 @@
 
       <div class="control-item" title="Configure desktop environment and browser proxy settings">
         <div class="control-item-meta">
-          <div class="control-item-title">System Proxy</div>
+          <div class="control-item-title" data-i18n="systemProxy">System Proxy</div>
           <div class="control-item-hint" id="sysProxyControlHint">Desktop &amp; browser proxy</div>
         </div>
         <label class="switch">
@@ -2255,7 +2733,7 @@
 
       <div class="control-item" title="Share this proxy with phones on the same Wi-Fi (not a hotspot — set Manual HTTP proxy on the phone)">
         <div class="control-item-meta">
-          <div class="control-item-title">LAN Sharing</div>
+          <div class="control-item-title" data-i18n="lanSharing">LAN Sharing</div>
           <div class="control-item-hint" id="lanShareHint">Same Wi-Fi → phone Manual proxy</div>
         </div>
         <label class="switch">
@@ -2267,9 +2745,9 @@
       <div class="control-item" id="dnsHostsControlItem" title="Override domain resolution inside Xray/Sing-box (e.g., route gemini.google.com via www.google.com)">
         <div class="control-item-meta">
           <div class="control-item-title">
-            <span>DNS Hosts</span>
+            <span data-i18n="dnsHosts">DNS Hosts</span>
             <span class="control-badge-mini" id="dnsHostsBadge">OFF</span>
-            <button type="button" class="dns-hosts-inline-btn" id="btnOpenDnsHosts" onclick="openDnsHostsModal()" title="Configure DNS host override rules">Edit</button>
+            <button type="button" class="dns-hosts-inline-btn" id="btnOpenDnsHosts" onclick="openDnsHostsModal()" title="Configure DNS host override rules" data-i18n="edit">Edit</button>
           </div>
           <div class="control-item-hint" id="dnsHostsHint">3 preset rules (Gemini fix)</div>
         </div>
@@ -2278,30 +2756,45 @@
           <span class="slider"></span>
         </label>
       </div>
+
+      <div class="control-item" id="proxyChainControlItem" title="Route selected domains or all traffic through a 2nd-hop Exit Node">
+        <div class="control-item-meta">
+          <div class="control-item-title">
+            <span data-i18n="proxyChain">Proxy Chain</span>
+            <span class="control-badge-mini" id="proxyChainBadge">OFF</span>
+            <button type="button" class="dns-hosts-inline-btn" id="btnOpenProxyChain" onclick="openProxyChainModal()" title="Configure multi-hop Proxy Chain &amp; Clean Exit scanner" data-i18n="edit">Edit</button>
+          </div>
+          <div class="control-item-hint" id="proxyChainHint">Route selected sites via a 2nd hop</div>
+        </div>
+        <label class="switch" id="proxyChainSwitchLabel">
+          <input type="checkbox" id="swProxyChain" aria-label="Proxy Chain" onchange="toggleProxyChain(this.checked)">
+          <span class="slider"></span>
+        </label>
+      </div>
     </div>
 
     <!-- CLI Terminal Command Copy -->
     <button type="button" class="btn-copy-cli" onclick="copyTerminalProxy()" title="Copy shell export commands for terminal">
       <svg style="width: 13px; height: 13px; fill: currentColor;" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z"/></svg>
-      <span>Copy Terminal Proxy (CLI)</span>
+      <span data-i18n="copyCli">Copy Terminal Proxy (CLI)</span>
     </button>
 
     <!-- Footer Stats -->
     <div class="sidebar-footer">
       <div class="footer-row">
-        <span>Uptime</span>
+        <span data-i18n="uptime">Uptime</span>
         <span id="uptimeLabel">00:00:00</span>
       </div>
       <div class="footer-row">
-        <span>Local Ports</span>
+        <span data-i18n="localPorts">Local Ports</span>
         <button type="button" class="footer-port-btn" id="portLabel" onclick="copyProxyEndpoint()" title="Click to copy local SOCKS5 and HTTP proxy endpoints">127.0.0.1:10850 / :10851</button>
       </div>
       <div class="footer-row">
-        <span>Total Servers</span>
+        <span data-i18n="totalServers">Total Servers</span>
         <span id="totalNodesLabel">0</span>
       </div>
       <div class="footer-row">
-        <span>Version</span>
+        <span data-i18n="version">Version</span>
         <button type="button" class="footer-port-btn" id="versionFooterBtn" onclick="openUpdateModal()" title="View version and check for Git updates">v1.0.0</button>
       </div>
     </div>
@@ -2313,34 +2806,34 @@
     <div class="topbar">
       <div class="search-box">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 18a7.952 7.952 0 0 0 4.897-1.688l4.396 4.396 1.414-1.414-4.396-4.396A7.952 7.952 0 0 0 18 10c0-4.411-3.589-8-8-8s-8 3.589-8 8 3.589 8 8 8zm0-14c3.309 0 6 2.691 6 6s-2.691 6-6 6-6-2.691-6-6 2.691-6 6-6z"/></svg>
-        <input type="text" class="search-input" id="searchInput" aria-label="Search servers" placeholder="Search servers... [Ctrl+K]" oninput="handleSearch(this.value)">
+        <input type="text" class="search-input" id="searchInput" aria-label="Search servers" placeholder="Search servers... [Ctrl+K]" data-i18n-placeholder="searchPlaceholder" oninput="handleSearch(this.value)">
         <span class="search-count-badge" id="visibleCounter" title="Visible servers">0</span>
       </div>
 
       <div class="topbar-actions">
         <button type="button" class="btn-action topbar-icon-btn" id="btnPingAll" onclick="pingAllNodes()" title="Measure latency of all servers">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-          <span>Ping</span>
+          <span data-i18n="ping">Ping</span>
         </button>
 
         <button type="button" class="btn-action topbar-icon-btn" id="btnTrafficStats" onclick="openTrafficModal()" title="View Internet Traffic Analytics">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-          <span>Analytics</span>
+          <span data-i18n="analytics">Analytics</span>
         </button>
 
         <button type="button" class="btn-action topbar-icon-btn" id="btnToggleLogs" aria-pressed="false" onclick="toggleLogsDrawer()" title="Toggle live core logs viewer">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
-          <span>Logs</span>
+          <span data-i18n="logs">Logs</span>
         </button>
 
         <button type="button" class="btn-action topbar-icon-btn" id="btnManageSubs" onclick="openSubsModal()" title="Manage remote subscriptions">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
-          <span>Subs</span>
+          <span data-i18n="subs">Subs</span>
         </button>
 
         <button type="button" class="btn-action btn-primary" onclick="openAddModal()" title="Import proxy link or subscription URL">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>Add</span>
+          <span data-i18n="add">Add</span>
         </button>
       </div>
     </div>
@@ -2348,15 +2841,34 @@
     <!-- Filter & Sort Toolbar -->
     <div class="toolbar-row">
       <div class="toolbar-left">
+        <div class="scope-tabs-bar" id="serverScopeTabs" role="tablist" aria-label="Server source tabs">
+          <button type="button" class="scope-tab-btn active" role="tab" aria-selected="true" data-scope="mine" onclick="setServerScope('mine')">
+            <span data-i18n="scopeMine">My Servers</span>
+            <span class="scope-tab-count" id="scopeCountMine">0</span>
+          </button>
+          <button type="button" class="scope-tab-btn" role="tab" aria-selected="false" data-scope="community" onclick="setServerScope('community')">
+            <span data-i18n="scopeCommunity">Community (Free)</span>
+            <span class="scope-tab-count" id="scopeCountCommunity">0</span>
+          </button>
+          <button type="button" class="scope-tab-btn" role="tab" aria-selected="false" data-scope="all" onclick="setServerScope('all')">
+            <span data-i18n="scopeAll">All</span>
+            <span class="scope-tab-count" id="scopeCountAll">0</span>
+          </button>
+        </div>
+
         <select id="filterSelect" class="filter-select" aria-label="Filter servers" onchange="setFilter(this.value)" title="Filter servers by source, profile, or protocol">
           <option value="all">All Servers</option>
           <option value="subs">Subscriptions</option>
           <option value="custom">Custom</option>
         </select>
 
+        <button type="button" class="btn-action" id="btnBulkSelectMode" onclick="toggleBulkSelectMode()" style="padding: 6px 10px; font-size: 11px;" title="Select multiple configs to delete">
+          <span data-i18n="select">Select</span>
+        </button>
+
         <button type="button" class="btn-action" id="btnClearCustom" onclick="clearAllCustomNodes()" style="display: none; padding: 6px 10px; font-size: 11px; color: var(--accent-rose-text); border-color: rgba(244,63,94,0.3); align-items: center; gap: 5px;" title="Clear all custom configs">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-          <span>Clear Custom</span>
+          <span data-i18n="clearCustom">Clear Custom</span>
         </button>
       </div>
 
@@ -2367,10 +2879,23 @@
           <span><kbd class="kbd-chip">Ctrl+K</kbd> Search</span>
         </div>
         <select id="sortSelect" class="filter-select" aria-label="Sort servers" onchange="handleSortChange(this.value)" title="Sort server list">
-          <option value="default">Sort: Default</option>
-          <option value="fastest">Sort: Lowest Latency</option>
-          <option value="name">Sort: Name (A-Z)</option>
+          <option value="default" data-i18n="sortDefault">Sort: Default</option>
+          <option value="fastest" data-i18n="sortFastest">Sort: Lowest Latency</option>
+          <option value="name" data-i18n="sortName">Sort: Name (A-Z)</option>
         </select>
+      </div>
+    </div>
+
+    <!-- Bulk Selection Bar -->
+    <div class="bulk-action-bar" id="bulkActionBar" role="region" aria-label="Bulk selection actions">
+      <div class="bulk-bar-group">
+        <button type="button" class="btn-action btn-sm" id="btnBulkSelectAll" onclick="bulkSelectAllVisible()">Select All</button>
+        <button type="button" class="btn-action btn-sm" id="btnBulkSelectDead" onclick="bulkSelectDeadVisible()" data-i18n="selectDead">Select Dead</button>
+        <span class="control-badge-mini" id="bulkSelectedCount">0 selected</span>
+      </div>
+      <div class="bulk-bar-group">
+        <button type="button" class="btn-action btn-sm btn-danger-outline" id="btnBulkDeleteSelected" onclick="deleteSelectedNodesBulk()" disabled data-i18n="deleteSelected">Delete Selected</button>
+        <button type="button" class="btn-action btn-sm" id="btnBulkCancel" onclick="toggleBulkSelectMode(false)" data-i18n="done">Done</button>
       </div>
     </div>
 
@@ -2517,29 +3042,42 @@
       <div class="modal-header">
         <div style="display: flex; align-items: center; gap: 8px;">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1"/></svg>
-          <h3 class="modal-title" id="subsModalTitle">Subscription Manager</h3>
+          <h3 class="modal-title" id="subsModalTitle" data-i18n="subsTitle">Subscription Manager</h3>
         </div>
         <button type="button" class="modal-close" aria-label="Close modal" onclick="closeSubsModal()">&times;</button>
       </div>
 
-      <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5;">
+      <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5;" data-i18n="subsDesc">
         Manage remote subscriptions. Updating fetches the newest configs and syncs your custom node library.
       </p>
 
-      <div id="subsListContainer" style="display: flex; flex-direction: column; gap: 8px; margin: 10px 0; max-height: 280px; overflow-y: auto;">
+      <div id="subsListContainer" style="display: flex; flex-direction: column; gap: 8px; margin: 10px 0; max-height: 220px; overflow-y: auto;">
         <!-- Dynamic subscription items -->
+      </div>
+
+      <div class="community-subs-box" id="communitySubsSection">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <span style="font-size: 12px; font-weight: 700; color: var(--text-main);" data-i18n="communityTitle">Community Public Sources (Optional)</span>
+          <span style="font-size: 10px; color: var(--text-dim);" data-i18n="communitySubtitle">Best for Split Proxy Chain</span>
+        </div>
+        <div class="community-notice" id="communitySubsNotice" role="note">
+          Public community configs are operated by third parties. Use them for Split Proxy Chain (e.g., Gemini/AI) and avoid banking or sensitive logins.
+        </div>
+        <div id="communitySubsList" style="display: flex; flex-direction: column; gap: 6px;">
+          <!-- Dynamic community sources -->
+        </div>
       </div>
 
       <div class="modal-actions">
         <button type="button" class="btn-action" onclick="openAddFromSubs()" style="display: inline-flex; align-items: center; gap: 6px;">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span>Add Subscription</span>
+          <span data-i18n="addSub">Add Subscription</span>
         </button>
         <div style="display: flex; gap: 8px;">
-          <button type="button" class="btn-action" onclick="closeSubsModal()">Close</button>
+          <button type="button" class="btn-action" onclick="closeSubsModal()" data-i18n="close">Close</button>
           <button type="button" class="btn-action btn-primary" id="btnUpdateAllSubs" onclick="updateAllSubscriptions()" style="display: inline-flex; align-items: center; gap: 6px;">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            <span>Update All</span>
+            <span data-i18n="updateAll">Update All</span>
           </button>
         </div>
       </div>
@@ -2725,6 +3263,102 @@
     </div>
   </div>
 
+  <!-- Modal Dialog: Multi-Hop Proxy Chain -->
+  <div class="modal-overlay" id="proxyChainModal" role="dialog" aria-modal="true" aria-labelledby="proxyChainModalTitle">
+    <div class="modal-box chain-modal-box">
+      <div class="modal-header">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          <h3 class="modal-title" id="proxyChainModalTitle" data-i18n="chainTitle">Proxy Chain (Multi-Hop)</h3>
+        </div>
+        <button type="button" class="modal-close" aria-label="Close modal" onclick="closeProxyChainModal()">&times;</button>
+      </div>
+
+      <p style="font-size: 12px; color: var(--text-muted); line-height: 1.5;" data-i18n="chainDesc">
+        Keep your fast primary server while routing restricted sites (like Gemini or ChatGPT) through a clean 2nd-hop Exit Node.
+      </p>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; background: var(--bg-card); border: 1px solid var(--border-card); border-radius: 8px;">
+        <div>
+          <div style="font-size: 12px; font-weight: 600; color: var(--text-main);" data-i18n="chainEnable">Enable Proxy Chain</div>
+          <div style="font-size: 11px; color: var(--text-dim);">Uses native Xray <code>dialerProxy</code> or Sing-box <code>detour</code></div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="chkProxyChainEnabled" aria-label="Enable Proxy Chain">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="chain-section-card">
+        <div class="chain-label-row">
+          <label for="selProxyChainExit">2nd-Hop Exit Node</label>
+          <span id="proxyChainPrimaryNote" style="font-size: 11px; font-weight: 500; color: var(--text-dim);"></span>
+        </div>
+        <select id="selProxyChainExit" class="chain-select" aria-label="2nd-Hop Exit Node"></select>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+          <button type="button" class="btn-action btn-sm" id="btnTestProxyChain" onclick="testProxyChain()" data-i18n="chainTestBtn">Test Exit &amp; Google Region</button>
+          <button type="button" class="btn-action btn-sm" id="btnScanCleanExits" onclick="scanCleanExits()" data-i18n="chainScanBtn">Auto-Find Clean Exit</button>
+          <button type="button" class="btn-action btn-sm" onclick="openCommunitySubsFromChain()" title="Import optional public GitHub node lists to use as 2nd-hop exits" data-i18n="chainCommunityBtn">Community Sources</button>
+        </div>
+        <div class="chain-failover-row">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-main); cursor: pointer;">
+              <input type="checkbox" id="chkProxyChainFailover" aria-label="Auto-Failover to backup exit nodes" style="cursor: pointer;">
+              <span data-i18n="chainFailoverLabel">Auto-Failover</span>
+            </label>
+            <span class="control-badge-mini" id="proxyChainFallbackBadge">0 backups</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span id="proxyChainLastFailover" style="font-size: 11px; color: var(--text-dim);"></span>
+            <button type="button" class="btn-action btn-sm" id="btnProxyChainFailover" onclick="triggerProxyChainFailover()" title="Switch immediately to the best working backup exit" data-i18n="chainFailoverNow">Failover Now</button>
+          </div>
+        </div>
+        <div class="chain-test-card" id="proxyChainTestResult" role="status" aria-live="polite"></div>
+        <div class="chain-scan-list" id="proxyChainScanResults"></div>
+      </div>
+
+      <div class="chain-section-card">
+        <div class="chain-label-row">
+          <span>Routing Mode</span>
+        </div>
+        <div class="chain-mode-group">
+          <button type="button" class="chain-mode-btn active" id="btnChainModeSplit" onclick="setProxyChainMode('split')">
+            <span class="chain-mode-title" data-i18n="chainSplitTitle">Split Mode (Recommended)</span>
+            <span class="chain-mode-sub" data-i18n="chainSplitSub">Only listed domains use 2nd hop</span>
+          </button>
+          <button type="button" class="chain-mode-btn" id="btnChainModeFull" onclick="setProxyChainMode('full')">
+            <span class="chain-mode-title" data-i18n="chainFullTitle">Full Chain</span>
+            <span class="chain-mode-sub" data-i18n="chainFullSub">Route all traffic via 2nd hop</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="chain-section-card" id="proxyChainDomainsSection">
+        <div class="chain-label-row">
+          <label for="txtProxyChainDomains">Routed Domains (one per line)</label>
+          <span id="proxyChainDomainCount" style="font-size: 11px; color: var(--text-dim);">0 domains</span>
+        </div>
+        <div class="chain-presets-row">
+          <button type="button" class="btn-action btn-sm" onclick="applyChainPreset('gemini')">+ Gemini / AI</button>
+          <button type="button" class="btn-action btn-sm" onclick="applyChainPreset('openai')">+ ChatGPT</button>
+          <button type="button" class="btn-action btn-sm" onclick="applyChainPreset('claude')">+ Claude</button>
+          <button type="button" class="btn-action btn-sm" onclick="clearChainDomains()">Clear</button>
+        </div>
+        <textarea id="txtProxyChainDomains" class="chain-domains-ta" spellcheck="false" placeholder="gemini.google.com&#10;aistudio.google.com" oninput="updateProxyChainDomainCount()"></textarea>
+      </div>
+
+      <div id="proxyChainModalError" style="font-size: 12px; color: var(--accent-rose-text); min-height: 16px;"></div>
+
+      <div class="modal-actions">
+        <div style="font-size: 11px; color: var(--text-dim);">Tip: SSH primaries require TCP exits (VLESS/VMess/Trojan/SS/SOCKS)</div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn-action" onclick="closeProxyChainModal()">Cancel</button>
+          <button type="button" class="btn-action btn-primary" id="btnSaveProxyChain" onclick="saveProxyChainModal()">Save &amp; Apply</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Dark Confirmation Modal -->
   <div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" style="z-index: 1200;">
     <div class="modal-box confirm-modal-box">
@@ -2785,10 +3419,518 @@
 
   <script>
     let allNodes = [];
+    let currentScope = 'mine';
     let currentFilter = 'all';
     let currentSort = 'default';
     let searchQuery = '';
+    let bulkSelectMode = false;
+    const bulkSelectedIds = new Set();
+    let lastFilteredNodes = [];
+    const SUPPORTED_LANGS = ['en', 'fa', 'ru', 'zh'];
+    const LANG_META = {
+      en: {
+        code: 'EN',
+        label: 'English',
+        dir: 'ltr',
+        flagSvg: '<svg class="lang-flag-svg" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#b22234"/><path d="M0 1.85h18M0 5.54h18M0 9.23h18" stroke="#fff" stroke-width="0.92"/><rect width="8" height="6.4" fill="#3c3b6e"/><circle cx="2" cy="1.8" r="0.5" fill="#fff"/><circle cx="4" cy="1.8" r="0.5" fill="#fff"/><circle cx="6" cy="1.8" r="0.5" fill="#fff"/><circle cx="3" cy="3.2" r="0.5" fill="#fff"/><circle cx="5" cy="3.2" r="0.5" fill="#fff"/><circle cx="2" cy="4.6" r="0.5" fill="#fff"/><circle cx="4" cy="4.6" r="0.5" fill="#fff"/><circle cx="6" cy="4.6" r="0.5" fill="#fff"/></svg>'
+      },
+      fa: {
+        code: 'FA',
+        label: 'فارسی',
+        dir: 'rtl',
+        flagSvg: '<svg class="lang-flag-svg" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" y="0" fill="#239f40"/><rect width="18" height="4" y="4" fill="#ffffff"/><rect width="18" height="4" y="8" fill="#da0000"/><circle cx="9" cy="6" r="1.2" fill="#da0000"/></svg>'
+      },
+      ru: {
+        code: 'RU',
+        label: 'Русский',
+        dir: 'ltr',
+        flagSvg: '<svg class="lang-flag-svg" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="4" y="0" fill="#ffffff"/><rect width="18" height="4" y="4" fill="#0039a6"/><rect width="18" height="4" y="8" fill="#d52b1e"/></svg>'
+      },
+      zh: {
+        code: 'ZH',
+        label: '中文',
+        dir: 'ltr',
+        flagSvg: '<svg class="lang-flag-svg" viewBox="0 0 18 12" aria-hidden="true"><rect width="18" height="12" fill="#de2910"/><polygon points="3.5,1.8 4.0,3.3 5.5,3.3 4.3,4.2 4.7,5.7 3.5,4.8 2.3,5.7 2.7,4.2 1.5,3.3 3.0,3.3" fill="#ffde00"/><circle cx="6.8" cy="2.0" r="0.45" fill="#ffde00"/><circle cx="7.7" cy="3.2" r="0.45" fill="#ffde00"/><circle cx="7.7" cy="4.7" r="0.45" fill="#ffde00"/><circle cx="6.8" cy="5.8" r="0.45" fill="#ffde00"/></svg>'
+      }
+    };
+    const _savedLang = localStorage.getItem('xhm_lang') || 'en';
+    let currentLang = SUPPORTED_LANGS.includes(_savedLang) ? _savedLang : 'en';
     let appStatus = { connected: false, active_node: null };
+
+    const I18N = {
+      en: {
+        brandTitle: 'XHM Manager',
+        update: 'Update',
+        testSpeed: 'Test Speed',
+        viewLogs: 'View Logs',
+        download: 'Download',
+        upload: 'Upload',
+        downLabel: 'Down',
+        upLabel: 'Up',
+        tunMode: 'TUN Mode',
+        systemProxy: 'System Proxy',
+        lanSharing: 'LAN Sharing',
+        dnsHosts: 'DNS Hosts',
+        proxyChain: 'Proxy Chain',
+        edit: 'Edit',
+        copyCli: 'Copy Terminal Proxy (CLI)',
+        uptime: 'Uptime',
+        localPorts: 'Local Ports',
+        totalServers: 'Total Servers',
+        version: 'Version',
+        searchPlaceholder: 'Search servers... [Ctrl+K]',
+        ping: 'Ping',
+        timeout: 'Timeout',
+        pingComplete: 'Ping completed: {alive}/{total} servers responsive',
+        pingCancelled: 'Ping stopped ({done}/{total})',
+        cancelPingHint: 'Click to stop pinging',
+        analytics: 'Analytics',
+        logs: 'Logs',
+        subs: 'Subs',
+        add: 'Add',
+        scopeMine: 'My Servers',
+        scopeCommunity: 'Community (Free)',
+        scopeAll: 'All',
+        select: 'Select',
+        clearCustom: 'Clear Custom',
+        sortDefault: 'Sort: Default',
+        sortFastest: 'Sort: Lowest Latency',
+        sortName: 'Sort: Name (A-Z)',
+        selectAll: 'Select All',
+        deselectAll: 'Deselect All',
+        selectDead: 'Select Dead',
+        deleteSelected: 'Delete Selected',
+        bulkDeleteTitle: 'Delete Selected Configs',
+        bulkDeleteConfirm: 'Delete {n} selected proxy configuration(s)?',
+        bulkDeletedToast: 'Deleted {n} configuration(s).',
+        done: 'Done',
+        selectedCount: '{n} selected',
+        connect: 'Connect',
+        disconnect: 'Disconnect',
+        connecting: 'CONNECTING',
+        connected: 'CONNECTED',
+        disconnected: 'DISCONNECTED',
+        unhealthy: 'UNHEALTHY',
+        unverified: 'UNVERIFIED',
+        reconnecting: 'RECONNECTING',
+        failed: 'FAILED',
+        ready: 'READY',
+        noActiveProxy: 'No Active Proxy',
+        selectFromList: 'Select a server from the list',
+        subsTitle: 'Subscription Manager',
+        subsDesc: 'Manage remote subscriptions. Updating fetches the newest configs and syncs your custom node library.',
+        addSub: 'Add Subscription',
+        updateAll: 'Update All',
+        close: 'Close',
+        cancel: 'Cancel',
+        saveApply: 'Save & Apply',
+        chainTitle: 'Proxy Chain (Multi-Hop)',
+        chainDesc: 'Keep your fast primary server while routing restricted sites (like Gemini or ChatGPT) through a clean 2nd-hop Exit Node.',
+        chainEnable: 'Enable Proxy Chain',
+        chainTestBtn: 'Test Exit & Google Region',
+        chainScanBtn: 'Auto-Find Clean Exit',
+        chainCommunityBtn: 'Community Sources',
+        chainFailoverLabel: 'Auto-Failover',
+        chainFailoverNow: 'Failover Now',
+        chainSplitTitle: 'Split Mode (Recommended)',
+        chainSplitSub: 'Only listed domains use 2nd hop',
+        chainFullTitle: 'Full Chain',
+        chainFullSub: 'Route all traffic via 2nd hop',
+        communityTitle: 'Community Public Sources (Optional)',
+        communitySubtitle: 'Best for Split Proxy Chain',
+        communityNotice: 'Public community configs are operated by third parties. Use them for Split Proxy Chain (e.g., Gemini/AI) and avoid banking or sensitive logins.',
+        communityAdded: 'Added',
+        communityImport: 'Import',
+        communityImporting: 'Importing...',
+        communityImportedToast: '{msg} — available in Community (Free) tab',
+        filterAll: 'All Servers',
+        filterSubs: 'Subscriptions',
+        filterCustom: 'Custom',
+        noMatchTitle: 'No servers match',
+        noMatchSub: 'No configs match your current search or filter.',
+        resetFilters: 'Reset Filters',
+        noCommunityTitle: 'No community free configs imported yet',
+        noCommunitySub: 'Open Subs → Community Public Sources to import free node lists.',
+        emptyTitle: 'No proxy configurations yet',
+        emptySub: 'Click "+ Add" to paste a proxy link or subscription URL.',
+        openCommunityBtn: 'Browse Community Sources',
+        pingFirstHint: 'Run Ping first so XHM knows which servers are offline.'
+      },
+      fa: {
+        brandTitle: 'مدیریت پروکسی XHM',
+        update: 'آپدیت',
+        testSpeed: 'تست سرعت',
+        viewLogs: 'مشاهده لاگ',
+        download: 'دانلود',
+        upload: 'آپلود',
+        downLabel: 'دریافت',
+        upLabel: 'ارسال',
+        tunMode: 'حالت TUN',
+        systemProxy: 'پروکسی سیستم',
+        lanSharing: 'اشتراک شبکه محلی',
+        dnsHosts: 'تغییر DNS',
+        proxyChain: 'پروکسی زنجیره‌ای',
+        edit: 'ویرایش',
+        copyCli: 'کپی دستور ترمینال (CLI)',
+        uptime: 'مدت اتصال',
+        localPorts: 'پورت‌های محلی',
+        totalServers: 'کل سرورها',
+        version: 'نسخه',
+        searchPlaceholder: 'جستجوی سرور... [Ctrl+K]',
+        ping: 'پینگ',
+        timeout: 'قطع',
+        pingComplete: 'پینگ کامل شد: {alive} از {total} سرور پاسخ داد',
+        pingCancelled: 'پینگ متوقف شد ({done}/{total})',
+        cancelPingHint: 'برای توقف پینگ کلیک کنید',
+        analytics: 'آمار مصرف',
+        logs: 'لاگ‌ها',
+        subs: 'سابسکریپشن',
+        add: 'افزودن',
+        scopeMine: 'سرورهای من',
+        scopeCommunity: 'رایگان عمومی',
+        scopeAll: 'همه',
+        select: 'انتخاب گروهی',
+        clearCustom: 'پاک کردن شخصی‌ها',
+        sortDefault: 'مرتب‌سازی: پیش‌فرض',
+        sortFastest: 'مرتب‌سازی: کمترین پینگ',
+        sortName: 'مرتب‌سازی: نام (A-Z)',
+        selectAll: 'انتخاب همه',
+        deselectAll: 'لغو انتخاب همه',
+        selectDead: 'انتخاب قطع‌شده‌ها',
+        deleteSelected: 'حذف انتخاب‌شده‌ها',
+        bulkDeleteTitle: 'حذف گروهی کانفیگ‌ها',
+        bulkDeleteConfirm: '{n} کانفیگ انتخاب‌شده حذف شوند؟',
+        bulkDeletedToast: '{n} کانفیگ حذف شد.',
+        done: 'پایان',
+        selectedCount: '{n} مورد انتخاب شد',
+        connect: 'اتصال',
+        disconnect: 'قطع اتصال',
+        connecting: 'در حال اتصال',
+        connected: 'متصل',
+        disconnected: 'قطع',
+        unhealthy: 'ناپایدار',
+        unverified: 'تأیید نشده',
+        reconnecting: 'اتصال مجدد',
+        failed: 'ناموفق',
+        ready: 'آماده',
+        noActiveProxy: 'پروکسی فعال نیست',
+        selectFromList: 'یک سرور از لیست انتخاب کنید',
+        subsTitle: 'مدیریت سابسکریپشن‌ها',
+        subsDesc: 'سابسکریپشن‌های خود یا لیست‌های رایگان عمومی را مدیریت و به‌روزرسانی کنید.',
+        addSub: 'افزودن سابسکریپشن',
+        updateAll: 'آپدیت همه',
+        close: 'بستن',
+        cancel: 'انصراف',
+        saveApply: 'ذخیره و اعمال',
+        chainTitle: 'پروکسی زنجیره‌ای (دوپله‌ای)',
+        chainDesc: 'سرور اصلی پرسرعت شما حفظ می‌شود و فقط سایت‌های محدودشده (مثل Gemini یا ChatGPT) از سرور دوم عبور می‌کنند.',
+        chainEnable: 'فعال‌سازی پروکسی زنجیره‌ای',
+        chainTestBtn: 'تست خروجی و منطقه گوگل',
+        chainScanBtn: 'پیدا کردن خروجی تمیز',
+        chainCommunityBtn: 'منابع عمومی رایگان',
+        chainFailoverLabel: 'جایگزینی خودکار (Auto-Failover)',
+        chainFailoverNow: 'تغییر فوری سرور',
+        chainSplitTitle: 'حالت تفکیکی (پیشنهادی)',
+        chainSplitSub: 'فقط سایت‌های لیست از سرور دوم بروند',
+        chainFullTitle: 'زنجیره کامل',
+        chainFullSub: 'کل اینترنت از سرور دوم عبور کند',
+        communityTitle: 'منابع رایگان عمومی گیت‌هاب (اختیاری)',
+        communitySubtitle: 'مناسب برای حالت Split در پروکسی زنجیره‌ای',
+        communityNotice: 'کانفیگ‌های عمومی متعلق به افراد ثالث هستند. فقط برای باز کردن سایت‌هایی مثل Gemini در حالت تفکیکی (Split) استفاده کنید و وارد حساب بانکی نشوید.',
+        communityAdded: 'اضافه‌شده',
+        communityImport: 'دریافت',
+        communityImporting: 'در حال دریافت...',
+        communityImportedToast: '{msg} — در تب «رایگان عمومی» قابل مشاهده است',
+        filterAll: 'همه سرورها',
+        filterSubs: 'سابسکریپشن‌ها',
+        filterCustom: 'کانفیگ‌های شخصی',
+        noMatchTitle: 'سروری با این فیلتر پیدا نشد',
+        noMatchSub: 'هیچ کانفیگی با فیلتر فعلی مطابقت ندارد.',
+        resetFilters: 'پاک کردن فیلترها',
+        noCommunityTitle: 'هنوز کانفیگ رایگان عمومی دریافت نشده است',
+        noCommunitySub: 'از دکمه سابسکریپشن (Subs) ← منابع رایگان عمومی را Import کنید.',
+        emptyTitle: 'هنوز سروری اضافه نشده است',
+        emptySub: 'روی «افزودن» کلیک کنید و لینک کانفیگ یا سابسکریپشن را وارد کنید.',
+        openCommunityBtn: 'مشاهده منابع رایگان عمومی',
+        pingFirstHint: 'ابتدا دکمه پینگ را بزنید تا سرورهای قطع‌شده مشخص شوند.'
+      },
+      ru: {
+        brandTitle: 'Менеджер XHM',
+        update: 'Обновление',
+        testSpeed: 'Тест скорости',
+        viewLogs: 'Логи',
+        download: 'Загрузка',
+        upload: 'Отдача',
+        downLabel: 'Вход',
+        upLabel: 'Исход',
+        tunMode: 'Режим TUN',
+        systemProxy: 'Системный прокси',
+        lanSharing: 'Доступ по LAN',
+        dnsHosts: 'DNS-хосты',
+        proxyChain: 'Цепочка прокси',
+        edit: 'Изм.',
+        copyCli: 'Копировать команду (CLI)',
+        uptime: 'Время работы',
+        localPorts: 'Локальные порты',
+        totalServers: 'Всего серверов',
+        version: 'Версия',
+        searchPlaceholder: 'Поиск серверов... [Ctrl+K]',
+        ping: 'Пинг',
+        timeout: 'Таймаут',
+        pingComplete: 'Пинг завершён: {alive}/{total} серверов доступно',
+        pingCancelled: 'Пинг остановлен ({done}/{total})',
+        cancelPingHint: 'Нажмите, чтобы остановить пинг',
+        analytics: 'Аналитика',
+        logs: 'Логи',
+        subs: 'Подписки',
+        add: 'Добавить',
+        scopeMine: 'Мои серверы',
+        scopeCommunity: 'Бесплатные (Общие)',
+        scopeAll: 'Все',
+        select: 'Выбрать',
+        clearCustom: 'Очистить свои',
+        sortDefault: 'Сортировка: По умолчанию',
+        sortFastest: 'Сортировка: Мин. пинг',
+        sortName: 'Сортировка: Имя (A-Z)',
+        selectAll: 'Выбрать все',
+        deselectAll: 'Снять выбор',
+        selectDead: 'Выбрать недоступные',
+        deleteSelected: 'Удалить выбранные',
+        bulkDeleteTitle: 'Удаление конфигураций',
+        bulkDeleteConfirm: 'Удалить {n} выбранных конфигураций?',
+        bulkDeletedToast: 'Удалено конфигураций: {n}.',
+        done: 'Готово',
+        selectedCount: 'Выбрано: {n}',
+        connect: 'Подключить',
+        disconnect: 'Отключить',
+        connecting: 'ПОДКЛЮЧЕНИЕ',
+        connected: 'ПОДКЛЮЧЕНО',
+        disconnected: 'ОТКЛЮЧЕНО',
+        unhealthy: 'НЕСТАБИЛЬНО',
+        unverified: 'НЕ ПРОВЕРЕНО',
+        reconnecting: 'ПЕРЕПОДКЛЮЧЕНИЕ',
+        failed: 'ОШИБКА',
+        ready: 'ГОТОВ',
+        noActiveProxy: 'Нет активного прокси',
+        selectFromList: 'Выберите сервер из списка',
+        subsTitle: 'Менеджер подписок',
+        subsDesc: 'Управляйте подписками. Обновление загружает свежие конфиги и синхронизирует список серверов.',
+        addSub: 'Добавить подписку',
+        updateAll: 'Обновить все',
+        close: 'Закрыть',
+        cancel: 'Отмена',
+        saveApply: 'Сохранить и применить',
+        chainTitle: 'Цепочка прокси (Multi-Hop)',
+        chainDesc: 'Сохраняйте быстрый основной сервер, направляя заблокированные сайты (Gemini, ChatGPT) через чистый 2-й узел.',
+        chainEnable: 'Включить цепочку прокси',
+        chainTestBtn: 'Проверить выход и регион Google',
+        chainScanBtn: 'Найти чистый выход',
+        chainCommunityBtn: 'Общие источники',
+        chainFailoverLabel: 'Автопереключение (Auto-Failover)',
+        chainFailoverNow: 'Переключить сейчас',
+        chainSplitTitle: 'Раздельный режим (Рекомендуется)',
+        chainSplitSub: 'Через 2-й узел идут только указанные домены',
+        chainFullTitle: 'Полная цепочка',
+        chainFullSub: 'Весь трафик через 2-й узел',
+        communityTitle: 'Публичные источники сообщества (Опционально)',
+        communitySubtitle: 'Лучше всего для режима Split Proxy Chain',
+        communityNotice: 'Публичные конфиги управляются третьими лицами. Используйте их в режиме Split (Gemini/AI) и не входите в банковские аккаунты.',
+        communityAdded: 'Добавлено',
+        communityImport: 'Импорт',
+        communityImporting: 'Импорт...',
+        communityImportedToast: '{msg} — доступно во вкладке «Бесплатные»',
+        filterAll: 'Все серверы',
+        filterSubs: 'Подписки',
+        filterCustom: 'Свои конфиги',
+        noMatchTitle: 'Серверы не найдены',
+        noMatchSub: 'Нет конфигураций, подходящих под текущий фильтр.',
+        resetFilters: 'Сбросить фильтры',
+        noCommunityTitle: 'Бесплатные конфиги ещё не импортированы',
+        noCommunitySub: 'Откройте «Подписки» → «Публичные источники» для импорта.',
+        emptyTitle: 'Конфигурации пока не добавлены',
+        emptySub: 'Нажмите «Добавить», чтобы вставить ссылку прокси или подписки.',
+        openCommunityBtn: 'Обзор общих источников',
+        pingFirstHint: 'Сначала запустите Пинг, чтобы найти недоступные серверы.'
+      },
+      zh: {
+        brandTitle: 'XHM 代理管理',
+        update: '更新',
+        testSpeed: '测速',
+        viewLogs: '查看日志',
+        download: '下载',
+        upload: '上传',
+        downLabel: '下行',
+        upLabel: '上行',
+        tunMode: 'TUN 模式',
+        systemProxy: '系统代理',
+        lanSharing: '局域网共享',
+        dnsHosts: 'DNS 解析',
+        proxyChain: '链式代理',
+        edit: '编辑',
+        copyCli: '复制终端代理命令',
+        uptime: '运行时间',
+        localPorts: '本地端口',
+        totalServers: '服务器总数',
+        version: '版本',
+        searchPlaceholder: '搜索服务器... [Ctrl+K]',
+        ping: '延迟',
+        timeout: '超时',
+        pingComplete: '测速完成：{alive}/{total} 个节点可用',
+        pingCancelled: '已停止测速 ({done}/{total})',
+        cancelPingHint: '点击停止测速',
+        analytics: '流量统计',
+        logs: '日志',
+        subs: '订阅',
+        add: '添加',
+        scopeMine: '我的节点',
+        scopeCommunity: '免费公共节点',
+        scopeAll: '全部',
+        select: '批量选择',
+        clearCustom: '清空自定义',
+        sortDefault: '排序：默认',
+        sortFastest: '排序：延迟最低',
+        sortName: '排序：名称 (A-Z)',
+        selectAll: '全选',
+        deselectAll: '取消全选',
+        selectDead: '选中超时节点',
+        deleteSelected: '删除所选',
+        bulkDeleteTitle: '批量删除配置',
+        bulkDeleteConfirm: '确定要删除选中的 {n} 个代理配置吗？',
+        bulkDeletedToast: '已删除 {n} 个配置。',
+        done: '完成',
+        selectedCount: '已选 {n} 项',
+        connect: '连接',
+        disconnect: '断开',
+        connecting: '连接中',
+        connected: '已连接',
+        disconnected: '未连接',
+        unhealthy: '连接异常',
+        unverified: '未验证',
+        reconnecting: '正在重连',
+        failed: '连接失败',
+        ready: '就绪',
+        noActiveProxy: '未开启代理',
+        selectFromList: '请从列表中选择一个服务器',
+        subsTitle: '订阅管理',
+        subsDesc: '管理远程订阅。更新可获取最新节点配置并同步到节点列表。',
+        addSub: '添加订阅',
+        updateAll: '全部更新',
+        close: '关闭',
+        cancel: '取消',
+        saveApply: '保存并应用',
+        chainTitle: '链式代理（双跳）',
+        chainDesc: '保持高速主节点，同时将受限网站（如 Gemini 或 ChatGPT）通过干净的第二跳出口节点路由。',
+        chainEnable: '启用链式代理',
+        chainTestBtn: '测试出口与 Google 地区',
+        chainScanBtn: '自动寻找纯净出口',
+        chainCommunityBtn: '公共免费源',
+        chainFailoverLabel: '自动故障切换 (Auto-Failover)',
+        chainFailoverNow: '立即切换',
+        chainSplitTitle: '分流模式（推荐）',
+        chainSplitSub: '仅列表中的域名走第二跳',
+        chainFullTitle: '全局链式',
+        chainFullSub: '全部流量通过第二跳节点',
+        communityTitle: 'GitHub 公共免费节点源（可选）',
+        communitySubtitle: '适合配合链式代理分流模式使用',
+        communityNotice: '公共节点由第三方提供，建议仅在分流模式（如 Gemini/AI）下使用，切勿登录网银或敏感账号。',
+        communityAdded: '已添加',
+        communityImport: '导入',
+        communityImporting: '导入中...',
+        communityImportedToast: '{msg} — 可在“免费公共节点”标签页查看',
+        filterAll: '全部服务器',
+        filterSubs: '订阅节点',
+        filterCustom: '自定义节点',
+        noMatchTitle: '没有匹配的服务器',
+        noMatchSub: '没有符合当前搜索或筛选条件的配置。',
+        resetFilters: '重置筛选',
+        noCommunityTitle: '尚未导入免费公共节点',
+        noCommunitySub: '请打开“订阅”→“公共免费节点源”进行导入。',
+        emptyTitle: '暂无代理配置',
+        emptySub: '点击“添加”粘贴代理链接或订阅地址。',
+        openCommunityBtn: '浏览公共免费源',
+        pingFirstHint: '请先点击“延迟”测速，以便识别失效节点。'
+      }
+    };
+
+    function t(key, vars = null) {
+      const dict = I18N[currentLang] || I18N.en;
+      let str = (dict[key] !== undefined ? dict[key] : I18N.en[key]) || key;
+      if (vars && typeof vars === 'object') {
+        Object.keys(vars).forEach(k => {
+          str = str.replaceAll(`{${k}}`, String(vars[k]));
+        });
+      }
+      return str;
+    }
+
+    function renderLangMenu() {
+      const meta = LANG_META[currentLang] || LANG_META.en;
+      const btn = document.getElementById('langToggleBtn');
+      const menu = document.getElementById('langMenu');
+      if (btn) {
+        btn.innerHTML = `${meta.flagSvg}<span>${meta.code}</span><svg class="lang-caret" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>`;
+        btn.title = `${meta.label} — Select Language`;
+      }
+      if (menu) {
+        menu.innerHTML = SUPPORTED_LANGS.map(code => {
+          const item = LANG_META[code];
+          const active = code === currentLang;
+          return `<button type="button" role="option" aria-selected="${active ? 'true' : 'false'}" class="lang-menu-item${active ? ' active' : ''}" onclick="selectLanguage('${code}')">${item.flagSvg}<span>${item.label}</span><span class="lang-menu-code">${item.code}</span></button>`;
+        }).join('');
+      }
+    }
+
+    function closeLangMenu() {
+      const menu = document.getElementById('langMenu');
+      const btn = document.getElementById('langToggleBtn');
+      if (menu) menu.classList.remove('open');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    function toggleLangMenu(event) {
+      if (event) event.stopPropagation();
+      const menu = document.getElementById('langMenu');
+      const btn = document.getElementById('langToggleBtn');
+      if (!menu) return;
+      const isOpen = menu.classList.toggle('open');
+      if (btn) btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+    }
+
+    function selectLanguage(lang) {
+      closeLangMenu();
+      applyLanguage(lang);
+    }
+
+    function applyLanguage(lang) {
+      currentLang = SUPPORTED_LANGS.includes(lang) ? lang : 'en';
+      const meta = LANG_META[currentLang] || LANG_META.en;
+      try { localStorage.setItem('xhm_lang', currentLang); } catch (_) {}
+      document.documentElement.lang = currentLang;
+      document.documentElement.dir = meta.dir;
+      renderLangMenu();
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        if (key) el.textContent = t(key);
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        if (key) el.setAttribute('placeholder', t(key));
+      });
+      const commNotice = document.getElementById('communitySubsNotice');
+      if (commNotice) {
+        commNotice.textContent = t('communityNotice');
+      }
+      populateFilterDropdown();
+      updateStatusUI();
+      updateBulkBarUI();
+      renderNodes();
+    }
+
+    function toggleLanguage() {
+      const idx = SUPPORTED_LANGS.indexOf(currentLang);
+      const next = SUPPORTED_LANGS[(idx + 1) % SUPPORTED_LANGS.length];
+      applyLanguage(next);
+    }
     let isConnecting = false;
     let connectingNodeKey = null;
     let editingNodeId = null;
@@ -2848,7 +3990,7 @@
     }
 
     function getTopmostOpenModal() {
-      const order = ['confirmModal', 'dnsHostsModal', 'updateModal', 'addModal', 'inspectorModal', 'subsModal', 'trafficModal'];
+      const order = ['confirmModal', 'proxyChainModal', 'dnsHostsModal', 'updateModal', 'addModal', 'inspectorModal', 'subsModal', 'trafficModal'];
       for (const id of order) {
         const el = document.getElementById(id);
         if (el && el.classList.contains('open')) return el;
@@ -3021,11 +4163,11 @@
         card.classList.remove('connected', 'has-error', 'is-warning', 'is-reconnecting');
         mainBtn.classList.remove('connected', 'reconnecting');
         mainBtn.disabled = true;
-        label.textContent = 'CONNECTING';
-        activeTag.textContent = 'Connecting...';
+        label.textContent = t('connecting');
+        activeTag.textContent = t('connecting') + '...';
         activeEndpoint.textContent = 'Starting proxy tunnel...';
         activeEndpoint.classList.remove('error-text');
-        mainBtn.innerHTML = '<span>Connecting...</span>';
+        mainBtn.innerHTML = `<span>${escapeHtml(t('connecting'))}...</span>`;
         coreBadge.textContent = 'Starting';
       } else if (appStatus.connected && appStatus.active_node) {
         const pathUnhealthy = appStatus.path_healthy === false || /path unhealthy|half-dead|unresponsive/i.test(cleanMsg);
@@ -3034,7 +4176,7 @@
         card.classList.add('connected');
         card.classList.toggle('is-warning', isWarning);
 
-        label.textContent = pathUnhealthy ? 'UNHEALTHY' : (isWarning ? 'UNVERIFIED' : 'CONNECTED');
+        label.textContent = pathUnhealthy ? t('unhealthy') : (isWarning ? t('unverified') : t('connected'));
         activeTag.textContent = appStatus.active_node.tag || 'Active Proxy';
         const baseEp = `${appStatus.active_node.server}:${appStatus.active_node.port} (${(appStatus.active_node.type || '').toUpperCase()})`;
         activeEndpoint.textContent = pathUnhealthy
@@ -3043,7 +4185,7 @@
         activeEndpoint.title = cleanMsg || baseEp;
         activeEndpoint.classList.remove('error-text');
 
-        mainBtn.innerHTML = '<span>Disconnect</span>';
+        mainBtn.innerHTML = `<span>${escapeHtml(t('disconnect'))}</span>`;
         mainBtn.classList.remove('reconnecting');
         mainBtn.classList.add('connected');
         mainBtn.disabled = false;
@@ -3069,44 +4211,44 @@
           card.classList.add('is-reconnecting');
           mainBtn.classList.add('reconnecting');
           mainBtn.disabled = true;
-          label.textContent = 'RECONNECTING';
+          label.textContent = t('reconnecting');
           activeTag.textContent = 'Restoring Tunnel...';
           activeEndpoint.textContent = cleanMsg || 'Reconnecting in background...';
           activeEndpoint.classList.remove('error-text');
-          mainBtn.innerHTML = '<span>Reconnecting...</span>';
+          mainBtn.innerHTML = `<span>${escapeHtml(t('reconnecting'))}...</span>`;
         } else if (isErr) {
           card.classList.remove('is-reconnecting');
           card.classList.add('has-error');
           mainBtn.classList.remove('reconnecting');
           mainBtn.disabled = false;
-          label.textContent = 'FAILED';
+          label.textContent = t('failed');
           activeTag.textContent = 'Connection Error';
           activeEndpoint.textContent = cleanMsg;
           activeEndpoint.title = cleanMsg;
           activeEndpoint.classList.add('error-text');
-          mainBtn.innerHTML = readyNode ? `<span>Retry ${escapeHtml((readyNode.tag || readyNode.server || '').slice(0, 18))}</span>` : '<span>Connect</span>';
+          mainBtn.innerHTML = readyNode ? `<span>Retry ${escapeHtml((readyNode.tag || readyNode.server || '').slice(0, 18))}</span>` : `<span>${escapeHtml(t('connect'))}</span>`;
         } else if (readyNode) {
           card.classList.remove('has-error', 'is-reconnecting');
           mainBtn.classList.remove('reconnecting');
           mainBtn.disabled = false;
-          label.textContent = 'READY';
+          label.textContent = t('ready');
           const readyName = readyNode.tag || readyNode.server;
           activeTag.textContent = readyName;
           const readyEp = `${readyNode.server}:${readyNode.port} (${(readyNode.type || '').toUpperCase()})`;
           activeEndpoint.textContent = readyEp;
           activeEndpoint.title = readyEp;
           activeEndpoint.classList.remove('error-text');
-          mainBtn.innerHTML = `<span>Connect to ${escapeHtml(readyName.length > 16 ? readyName.slice(0, 15) + '…' : readyName)}</span>`;
+          mainBtn.innerHTML = `<span>${escapeHtml(t('connect'))}: ${escapeHtml(readyName.length > 16 ? readyName.slice(0, 15) + '…' : readyName)}</span>`;
         } else {
           card.classList.remove('has-error', 'is-reconnecting');
           mainBtn.classList.remove('reconnecting');
           mainBtn.disabled = false;
-          label.textContent = 'DISCONNECTED';
-          activeTag.textContent = 'No Active Proxy';
-          activeEndpoint.textContent = 'Select a server from the list';
+          label.textContent = t('disconnected');
+          activeTag.textContent = t('noActiveProxy');
+          activeEndpoint.textContent = t('selectFromList');
           activeEndpoint.title = '';
           activeEndpoint.classList.remove('error-text');
-          mainBtn.innerHTML = '<span>Connect</span>';
+          mainBtn.innerHTML = `<span>${escapeHtml(t('connect'))}</span>`;
         }
       }
 
@@ -3208,6 +4350,7 @@
       }
 
       updateDnsHostsUI(appStatus.dns_hosts);
+      updateProxyChainUI(appStatus.proxy_chain, appStatus.proxy_chain_runtime);
       updateActiveCardInDOM();
     }
 
@@ -3462,14 +4605,162 @@
       `;
     }
 
+    function isCommunityNode(node) {
+      if (!node || typeof node !== 'object') return false;
+      if (node.is_community) return true;
+      return String(node.profile || '').trim().toLowerCase().startsWith('community:');
+    }
+
+    function updateScopeCounts() {
+      const total = allNodes.length;
+      let commCount = 0;
+      allNodes.forEach(n => { if (isCommunityNode(n)) commCount += 1; });
+      const mineCount = total - commCount;
+      const elM = document.getElementById('scopeCountMine');
+      const elC = document.getElementById('scopeCountCommunity');
+      const elA = document.getElementById('scopeCountAll');
+      if (elM) elM.textContent = String(mineCount);
+      if (elC) elC.textContent = String(commCount);
+      if (elA) elA.textContent = String(total);
+    }
+
+    function setServerScope(scope) {
+      currentScope = (scope === 'community' || scope === 'all') ? scope : 'mine';
+      document.querySelectorAll('#serverScopeTabs .scope-tab-btn').forEach(btn => {
+        const active = btn.dataset.scope === currentScope;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+      });
+      populateFilterDropdown();
+      renderNodes();
+    }
+
+    function updateBulkBarUI() {
+      const bar = document.getElementById('bulkActionBar');
+      const toggleBtn = document.getElementById('btnBulkSelectMode');
+      const cntEl = document.getElementById('bulkSelectedCount');
+      const delBtn = document.getElementById('btnBulkDeleteSelected');
+      const allBtn = document.getElementById('btnBulkSelectAll');
+
+      if (bar) bar.classList.toggle('visible', bulkSelectMode);
+      if (toggleBtn) toggleBtn.classList.toggle('active', bulkSelectMode);
+      const count = bulkSelectedIds.size;
+      if (cntEl) cntEl.textContent = t('selectedCount', { n: count });
+      if (delBtn) delBtn.disabled = (count === 0);
+      if (allBtn) {
+        const visibleIds = lastFilteredNodes.map(n => getNodeId(n));
+        const allSelected = visibleIds.length > 0 && visibleIds.every(id => bulkSelectedIds.has(id));
+        allBtn.textContent = allSelected ? t('deselectAll') : t('selectAll');
+      }
+    }
+
+    function toggleBulkSelectMode(forceState = null) {
+      bulkSelectMode = (forceState === null) ? !bulkSelectMode : !!forceState;
+      if (!bulkSelectMode) {
+        bulkSelectedIds.clear();
+      }
+      renderNodes();
+      updateBulkBarUI();
+    }
+
+    function toggleNodeBulkSelection(nodeId) {
+      if (!nodeId) return;
+      if (bulkSelectedIds.has(nodeId)) {
+        bulkSelectedIds.delete(nodeId);
+      } else {
+        bulkSelectedIds.add(nodeId);
+      }
+      const card = document.querySelector(`.node-card[data-id="${CSS.escape(nodeId)}"]`);
+      if (card) {
+        const checked = bulkSelectedIds.has(nodeId);
+        card.classList.toggle('bulk-checked', checked);
+        const chk = card.querySelector('.node-select-chk');
+        if (chk) chk.checked = checked;
+      }
+      updateBulkBarUI();
+    }
+
+    function bulkSelectAllVisible() {
+      const visibleIds = lastFilteredNodes.map(n => getNodeId(n));
+      if (visibleIds.length === 0) return;
+      const allSelected = visibleIds.every(id => bulkSelectedIds.has(id));
+      if (allSelected) {
+        visibleIds.forEach(id => bulkSelectedIds.delete(id));
+      } else {
+        visibleIds.forEach(id => bulkSelectedIds.add(id));
+      }
+      renderNodes();
+      updateBulkBarUI();
+    }
+
+    function bulkSelectDeadVisible() {
+      const anyAttempted = lastFilteredNodes.some(n => pingAttemptedIds.has(getNodeId(n)));
+      if (!anyAttempted) {
+        showToast(t('pingFirstHint'), 'info');
+        return;
+      }
+      let added = 0;
+      lastFilteredNodes.forEach(n => {
+        const nid = getNodeId(n);
+        if ((n.ping === null || n.ping === undefined) && pingAttemptedIds.has(nid)) {
+          bulkSelectedIds.add(nid);
+          added += 1;
+        }
+      });
+      renderNodes();
+      updateBulkBarUI();
+      showToast(t('selectedCount', { n: added }), 'info');
+    }
+
+    async function deleteSelectedNodesBulk() {
+      const ids = Array.from(bulkSelectedIds);
+      if (ids.length === 0) return;
+      const ok = await showConfirmModal({
+        title: t('bulkDeleteTitle'),
+        message: t('bulkDeleteConfirm', { n: ids.length }),
+        confirmText: t('deleteSelected')
+      });
+      if (!ok) return;
+      try {
+        const res = await fetch('/api/delete-configs-bulk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          showToast(data.error || 'Bulk delete failed', 'error');
+          return;
+        }
+        bulkSelectedIds.clear();
+        bulkSelectMode = false;
+        showToast(t('bulkDeletedToast', { n: data.deleted || ids.length }), 'success');
+        await fetchNodes();
+        if (typeof fetchSubscriptions === 'function') {
+          const subsEl = document.getElementById('subsModal');
+          if (subsEl && subsEl.classList.contains('open')) fetchSubscriptions();
+        }
+        updateBulkBarUI();
+      } catch (e) {
+        showToast('Bulk delete error: ' + e, 'error');
+      }
+    }
+
     function renderNodes() {
       const container = document.getElementById('nodesContainer');
       const counter = document.getElementById('visibleCounter');
       const totalCounter = document.getElementById('totalNodesLabel');
 
       totalCounter.textContent = allNodes.length;
+      updateScopeCounts();
 
-      let filtered = allNodes.filter(n => {
+      const scopeNodes = allNodes.filter(n => {
+        if (currentScope === 'mine') return !isCommunityNode(n);
+        if (currentScope === 'community') return isCommunityNode(n);
+        return true;
+      });
+
+      let filtered = scopeNodes.filter(n => {
         if (currentFilter === 'subs' && (n.profile === 'Custom' || !n.profile)) return false;
         if (currentFilter === 'custom' && (n.profile !== 'Custom' && !n.is_custom)) return false;
         if (currentFilter.startsWith('profile:')) {
@@ -3507,22 +4798,37 @@
         });
       }
 
+      lastFilteredNodes = filtered;
+
       if (counter) {
-        counter.textContent = filtered.length === allNodes.length
-          ? `${allNodes.length}`
-          : `${filtered.length} / ${allNodes.length}`;
+        counter.textContent = filtered.length === scopeNodes.length
+          ? `${scopeNodes.length}`
+          : `${filtered.length} / ${scopeNodes.length}`;
       }
+
+      updateBulkBarUI();
 
       if (filtered.length === 0) {
         const hasActiveFilter = !!(searchQuery || currentFilter !== 'all');
+        const emptyHead = hasActiveFilter
+          ? t('noMatchTitle')
+          : (currentScope === 'community' ? t('noCommunityTitle') : t('emptyTitle'));
+        const emptySub = hasActiveFilter
+          ? t('noMatchSub')
+          : (currentScope === 'community' ? t('noCommunitySub') : t('emptySub'));
+        const actionBtn = hasActiveFilter
+          ? `<button type="button" class="btn-action" style="margin: 14px auto 0; height: 32px; padding: 0 14px; font-size: 12px;" onclick="resetFilters()">${escapeHtml(t('resetFilters'))}</button>`
+          : (currentScope === 'community'
+            ? `<button type="button" class="btn-action btn-primary" style="margin: 14px auto 0; height: 32px; padding: 0 14px; font-size: 12px;" onclick="openSubsModal()">${escapeHtml(t('openCommunityBtn'))}</button>`
+            : '');
         container.innerHTML = `
           <div style="text-align: center; padding: 60px 20px; color: var(--text-dim);">
             <div style="display: flex; justify-content: center; margin-bottom: 12px; color: var(--text-dim);">
               <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             </div>
-            <div style="font-size: 14px; font-weight: 600; color: var(--text-muted);">No proxy servers found</div>
-            <div style="font-size: 12px; margin-top: 4px;">${hasActiveFilter ? 'No configs match your current search or filter.' : 'Click "+ Add" to import your proxies.'}</div>
-            ${hasActiveFilter ? `<button type="button" class="btn-action" style="margin: 14px auto 0; height: 32px; padding: 0 14px; font-size: 12px;" onclick="resetFilters()">Reset Filters</button>` : ''}
+            <div style="font-size: 14px; font-weight: 600; color: var(--text-muted);">${escapeHtml(emptyHead)}</div>
+            <div style="font-size: 12px; margin-top: 4px;">${escapeHtml(emptySub)}</div>
+            ${actionBtn}
           </div>
         `;
         return;
@@ -3539,13 +4845,14 @@
         const nodeId = getNodeId(node);
         const isActive = isNodeActive(node);
         const isThisConnecting = isConnecting && connectingNodeKey === nodeId;
+        const isBulkChecked = bulkSelectMode && bulkSelectedIds.has(nodeId);
 
         const proto = (node.type || 'vless').toLowerCase();
         const protoLabel = protoLabels[proto] || proto.toUpperCase();
         const appInfo = getRecommendedApps(proto);
         const wasPingAttempted = pingAttemptedIds.has(nodeId);
 
-        let pingText = 'Ping';
+        let pingText = t('ping');
         let pingClass = '';
         let pingTitle = 'Click to measure TCP/TLS latency';
         if (node.ping !== null && node.ping !== undefined) {
@@ -3555,7 +4862,7 @@
           else if (node.ping < 350) pingClass = 'ping-amber';
           else pingClass = 'ping-red';
         } else if (wasPingAttempted) {
-          pingText = 'Timeout';
+          pingText = t('timeout');
           pingClass = 'ping-red';
           pingTitle = 'Ping timed out — click to retry';
         }
@@ -3568,15 +4875,19 @@
           : '';
 
         const statusSlotHtml = buildStatusSlotHtml(nodeId, isActive, isThisConnecting);
+        const bulkChkHtml = bulkSelectMode
+          ? `<input type="checkbox" class="node-select-chk" aria-label="Select server" data-action="toggle-bulk" data-id="${escapeHtml(nodeId)}" ${isBulkChecked ? 'checked' : ''}>`
+          : '';
 
         return `
-          <div class="node-card ${isActive ? 'active' : ''} ${selectedNodeKey === nodeId ? 'selected' : ''}"
+          <div class="node-card ${isActive ? 'active' : ''} ${selectedNodeKey === nodeId ? 'selected' : ''} ${isBulkChecked ? 'bulk-checked' : ''}"
                tabindex="0"
                data-id="${escapeHtml(nodeId)}"
                data-server="${escapeHtml(node.server)}"
                data-port="${node.port}"
                data-type="${escapeHtml(node.type || '')}">
             <div class="node-left">
+              ${bulkChkHtml}
               <span class="proto-badge proto-${escapeHtml(proto.replace(/[^a-z0-9_-]/g, ''))}" title="Protocol: ${escapeHtml(proto.toUpperCase())} | Recommended Client: ${escapeHtml(appInfo.primary)}">${escapeHtml(protoLabel)}</span>
               <div class="node-info">
                 <div class="node-tag" dir="auto">${escapeHtml(node.tag || node.server)}</div>
@@ -3960,6 +5271,532 @@
       });
     }
 
+    // --- Multi-Hop Proxy Chain UI & Scanner ---
+    let proxyChainPresets = {
+      gemini: {
+        label: 'Google Gemini & AI',
+        domains: [
+          'gemini.google.com', 'gemini.gstatic.com', 'bard.google.com',
+          'aistudio.google.com', 'makersuite.google.com', 'generativelanguage.googleapis.com',
+          'alkalimakersuite-pa.clients6.google.com', 'proactivebackend-pa.googleapis.com'
+        ]
+      },
+      openai: {
+        label: 'ChatGPT / OpenAI',
+        domains: ['chatgpt.com', 'openai.com', 'oaistatic.com', 'oaiusercontent.com']
+      },
+      claude: {
+        label: 'Claude / Anthropic',
+        domains: ['claude.ai', 'anthropic.com']
+      }
+    };
+    let modalChainMode = 'split';
+    let modalFallbackExitIds = [];
+    let lastChainScanResults = [];
+
+    function updateProxyChainUI(cfg, runtime) {
+      const sw = document.getElementById('swProxyChain');
+      const badge = document.getElementById('proxyChainBadge');
+      const hint = document.getElementById('proxyChainHint');
+      const pill = document.getElementById('chainRoutePill');
+      const pillPath = document.getElementById('chainRoutePath');
+      const pillTag = document.getElementById('chainRouteTag');
+
+      const data = cfg && typeof cfg === 'object' ? cfg : { enabled: false, mode: 'split', exit_node_tag: '', domains: [] };
+      const rt = runtime && typeof runtime === 'object' ? runtime : {};
+      const enabled = !!data.enabled;
+      const mode = (data.mode === 'full') ? 'full' : 'split';
+      const domains = Array.isArray(data.domains) ? data.domains : [];
+      const exitTag = rt.exit_node_tag || data.exit_node_tag || '';
+      const hasWarn = !!(enabled && rt.warning);
+
+      if (sw && sw.dataset.inFlight !== 'true') {
+        sw.checked = enabled;
+      }
+      if (badge) {
+        badge.textContent = enabled ? (mode === 'full' ? 'FULL' : 'SPLIT') : 'OFF';
+        badge.classList.toggle('active', enabled && !hasWarn);
+        badge.classList.toggle('armed', hasWarn);
+      }
+      if (hint) {
+        if (hasWarn) {
+          hint.textContent = rt.warning;
+        } else if (enabled && exitTag) {
+          hint.textContent = mode === 'full'
+            ? `All traffic via ${exitTag}`
+            : `via ${exitTag} · ${domains.length} domain(s)`;
+        } else if (exitTag) {
+          hint.textContent = `Ready: ${exitTag} (${domains.length} domains)`;
+        } else {
+          hint.textContent = 'Route selected sites via a 2nd hop';
+        }
+      }
+      if (pill && pillPath && pillTag) {
+        const showPill = !!(appStatus && appStatus.connected && enabled && (rt.active || hasWarn));
+        pill.classList.toggle('visible', showPill);
+        pill.classList.toggle('warn', hasWarn);
+        if (showPill) {
+          const primaryTag = (appStatus.active_node && appStatus.active_node.tag) ? appStatus.active_node.tag : 'Entry';
+          pillPath.textContent = hasWarn ? `Chain bypassed: ${rt.warning}` : `${primaryTag} → ${exitTag}`;
+          pillTag.textContent = hasWarn ? 'WARN' : (mode === 'full' ? 'FULL' : 'SPLIT');
+        }
+      }
+    }
+
+    async function toggleProxyChain(enable) {
+      const sw = document.getElementById('swProxyChain');
+      const curCfg = (appStatus && appStatus.proxy_chain) ? appStatus.proxy_chain : {};
+      if (enable && !curCfg.exit_node_id && !curCfg.exit_node_tag) {
+        if (sw) sw.checked = false;
+        await openProxyChainModal(true);
+        return;
+      }
+      if (sw) {
+        sw.dataset.inFlight = 'true';
+        sw.disabled = true;
+      }
+      try {
+        const res = await fetch('/api/proxy-chain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: !!enable })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success !== false) {
+          updateProxyChainUI(data.proxy_chain, data.runtime);
+          showToast(
+            data.reloaded ? `Proxy Chain ${enable ? 'enabled' : 'disabled'} & core reloaded` : `Proxy Chain ${enable ? 'enabled' : 'disabled'}`,
+            'success'
+          );
+        } else {
+          showToast(data.error || 'Could not update Proxy Chain', 'error');
+          if (sw) sw.checked = !enable;
+        }
+        await fetchStatus(true);
+      } catch (e) {
+        showToast('Proxy Chain error: ' + e, 'error');
+        await fetchStatus(true);
+      } finally {
+        if (sw) {
+          delete sw.dataset.inFlight;
+          sw.disabled = false;
+        }
+      }
+    }
+
+    function setProxyChainMode(mode) {
+      modalChainMode = (mode === 'full') ? 'full' : 'split';
+      const btnSplit = document.getElementById('btnChainModeSplit');
+      const btnFull = document.getElementById('btnChainModeFull');
+      const domSec = document.getElementById('proxyChainDomainsSection');
+      if (btnSplit) btnSplit.classList.toggle('active', modalChainMode === 'split');
+      if (btnFull) btnFull.classList.toggle('active', modalChainMode === 'full');
+      if (domSec) domSec.style.display = (modalChainMode === 'split') ? 'flex' : 'none';
+    }
+
+    function getModalChainDomains() {
+      const ta = document.getElementById('txtProxyChainDomains');
+      if (!ta) return [];
+      return ta.value
+        .split(/[\n,;]+/)
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean);
+    }
+
+    function updateProxyChainDomainCount() {
+      const el = document.getElementById('proxyChainDomainCount');
+      if (!el) return;
+      const count = new Set(getModalChainDomains()).size;
+      el.textContent = `${count} domain${count === 1 ? '' : 's'}`;
+    }
+
+    function applyChainPreset(key) {
+      const preset = proxyChainPresets[key];
+      const ta = document.getElementById('txtProxyChainDomains');
+      if (!preset || !ta) return;
+      const existing = getModalChainDomains();
+      const seen = new Set(existing);
+      for (const dom of (preset.domains || [])) {
+        const d = String(dom || '').trim().toLowerCase();
+        if (d && !seen.has(d)) {
+          seen.add(d);
+          existing.push(d);
+        }
+      }
+      ta.value = existing.join('\n');
+      updateProxyChainDomainCount();
+    }
+
+    function clearChainDomains() {
+      const ta = document.getElementById('txtProxyChainDomains');
+      if (ta) ta.value = '';
+      updateProxyChainDomainCount();
+    }
+
+    function populateProxyChainExitOptions(selectedId, selectedTag) {
+      const sel = document.getElementById('selProxyChainExit');
+      const noteEl = document.getElementById('proxyChainPrimaryNote');
+      if (!sel) return;
+      sel.innerHTML = '';
+
+      const primary = (appStatus && appStatus.connected && appStatus.active_node) ? appStatus.active_node : null;
+      const primaryId = primary ? (primary.id || '') : '';
+      const primaryType = primary ? String(primary.type || '').toLowerCase() : '';
+      if (noteEl) {
+        noteEl.textContent = primary ? `Primary: ${(primary.tag || primary.server || '')} (${primaryType.toUpperCase()})` : 'Not connected';
+      }
+
+      const placeholder = document.createElement('option');
+      placeholder.value = '';
+      placeholder.textContent = allNodes.length ? '— Select a 2nd-hop Exit Node —' : 'No servers available';
+      sel.appendChild(placeholder);
+
+      const udpOnly = new Set(['hysteria2', 'hy2', 'tuic', 'wireguard']);
+      const xrayOk = new Set(['vless', 'vmess', 'trojan', 'shadowsocks', 'ss', 'socks', 'http']);
+      const primaryUsesSingbox = ['hysteria2', 'hy2', 'tuic', 'wireguard'].includes(primaryType);
+
+      let matchedVal = '';
+      for (const node of allNodes) {
+        const nid = getNodeId(node);
+        const ntype = String(node.type || '').toLowerCase();
+        const tag = node.tag || node.server || nid;
+        const pingTxt = (typeof node.ping === 'number' && node.ping > 0) ? ` · ${node.ping}ms` : '';
+        const opt = document.createElement('option');
+        opt.value = nid;
+        opt.dataset.tag = tag;
+
+        let disabledReason = '';
+        if (primary && (nid === primaryId || (node.server === primary.server && Number(node.port) === Number(primary.port) && tag === primary.tag))) {
+          disabledReason = 'Current Primary';
+        } else if (ntype === 'ssh') {
+          disabledReason = 'SSH cannot be 2nd hop';
+        } else if (primaryType === 'ssh' && udpOnly.has(ntype)) {
+          disabledReason = 'UDP-only (incompatible with SSH)';
+        } else if (primary && !primaryUsesSingbox && !xrayOk.has(ntype)) {
+          disabledReason = 'Unsupported on Xray core';
+        }
+
+        opt.textContent = `[${ntype.toUpperCase()}] ${tag}${pingTxt}${disabledReason ? ` (${disabledReason})` : ''}`;
+        if (disabledReason) opt.disabled = true;
+
+        if (!matchedVal && ((selectedId && nid === selectedId) || (selectedTag && tag === selectedTag))) {
+          if (!opt.disabled) matchedVal = nid;
+        }
+        sel.appendChild(opt);
+      }
+      if (matchedVal) sel.value = matchedVal;
+    }
+
+    async function openProxyChainModal(forceEnableCheck = false) {
+      const errEl = document.getElementById('proxyChainModalError');
+      const testEl = document.getElementById('proxyChainTestResult');
+      const scanEl = document.getElementById('proxyChainScanResults');
+      if (errEl) errEl.textContent = '';
+      if (testEl) { testEl.classList.remove('visible'); testEl.innerHTML = ''; }
+      if (scanEl) { scanEl.classList.remove('visible'); scanEl.innerHTML = ''; }
+
+      let cfg = (appStatus && appStatus.proxy_chain) ? appStatus.proxy_chain : { enabled: false, mode: 'split', exit_node_id: '', exit_node_tag: '', domains: [], auto_failover: false, fallback_exit_ids: [] };
+      let rt = (appStatus && appStatus.proxy_chain_runtime) ? appStatus.proxy_chain_runtime : {};
+      try {
+        const res = await fetch('/api/proxy-chain');
+        if (res.ok) {
+          const payload = await res.json();
+          if (payload.config) cfg = payload.config;
+          if (payload.runtime) rt = payload.runtime;
+          if (payload.presets) proxyChainPresets = payload.presets;
+        }
+      } catch (_) {}
+
+      if (!Array.isArray(allNodes) || allNodes.length === 0) {
+        await fetchNodes();
+      }
+      populateProxyChainExitOptions(cfg.exit_node_id || '', cfg.exit_node_tag || '');
+
+      const chk = document.getElementById('chkProxyChainEnabled');
+      if (chk) chk.checked = forceEnableCheck ? true : !!cfg.enabled;
+      const chkFail = document.getElementById('chkProxyChainFailover');
+      if (chkFail) chkFail.checked = !!cfg.auto_failover;
+      modalFallbackExitIds = Array.isArray(cfg.fallback_exit_ids) ? [...cfg.fallback_exit_ids] : [];
+      updateFallbackQueueUI(rt.last_failover || '');
+      setProxyChainMode(cfg.mode || 'split');
+
+      const ta = document.getElementById('txtProxyChainDomains');
+      if (ta) {
+        const doms = Array.isArray(cfg.domains) ? cfg.domains : [];
+        ta.value = doms.join('\n');
+      }
+      updateProxyChainDomainCount();
+      openModalEl('proxyChainModal', 'selProxyChainExit');
+    }
+
+    function closeProxyChainModal() {
+      closeModalEl('proxyChainModal');
+    }
+
+    function renderChainProbeCard(res) {
+      const box = document.getElementById('proxyChainTestResult');
+      if (!box) return;
+      box.classList.add('visible');
+      if (!res || !res.reachable) {
+        box.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <strong>${escapeHtml((res && res.tag) || 'Exit Node')}</strong>
+          <span class="chain-pill bad">UNREACHABLE</span>
+        </div>
+        <div style="font-size:11px;color:var(--text-muted);">${escapeHtml((res && res.error) || 'Could not establish 2nd-hop connection.')}</div>`;
+        return;
+      }
+      const reg = res.google_region || 'Unknown';
+      const gPill = res.google_clean === true
+        ? `<span class="chain-pill ok">Google: ${escapeHtml(reg)}</span>`
+        : (res.google_clean === false
+          ? `<span class="chain-pill bad">Google: ${escapeHtml(reg)} (Blocked)</span>`
+          : `<span class="chain-pill warn">Google: ${escapeHtml(reg)}</span>`);
+      const gemPill = res.gemini_ready
+        ? `<span class="chain-pill ok">Gemini OK (HTTP ${res.gemini_http_code})</span>`
+        : `<span class="chain-pill warn">Gemini HTTP ${res.gemini_http_code || 0}</span>`;
+      box.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <strong>${escapeHtml(res.tag || '')} · ${escapeHtml(res.exit_ip || '')}${res.exit_country ? ` (${escapeHtml(res.exit_country)})` : ''}</strong>
+          <span style="font-family:monospace;color:var(--accent-emerald-text);">${res.latency_ms ?? '?'} ms</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${gPill}${gemPill}</div>
+      `;
+    }
+
+    async function testProxyChain() {
+      const errEl = document.getElementById('proxyChainModalError');
+      const sel = document.getElementById('selProxyChainExit');
+      const btn = document.getElementById('btnTestProxyChain');
+      if (errEl) errEl.textContent = '';
+      const exitId = sel ? sel.value : '';
+      if (!exitId) {
+        if (errEl) errEl.textContent = 'Select a 2nd-hop Exit Node first.';
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = 'Testing...'; }
+      try {
+        const res = await fetch('/api/proxy-chain/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ exit_node_id: exitId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          if (errEl) errEl.textContent = data.error || 'Chain test failed';
+          return;
+        }
+        renderChainProbeCard(data.result);
+      } catch (e) {
+        if (errEl) errEl.textContent = 'Chain test error: ' + e;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Test Exit & Google Region'; }
+      }
+    }
+
+    function updateFallbackQueueUI(lastFailoverText = '') {
+      const badge = document.getElementById('proxyChainFallbackBadge');
+      const lastEl = document.getElementById('proxyChainLastFailover');
+      const btn = document.getElementById('btnProxyChainFailover');
+      const count = Array.isArray(modalFallbackExitIds) ? modalFallbackExitIds.length : 0;
+      if (badge) {
+        badge.textContent = `${count} backup${count === 1 ? '' : 's'}`;
+        badge.classList.toggle('active', count > 0);
+      }
+      if (btn) btn.disabled = (count === 0);
+      if (lastEl) lastEl.textContent = lastFailoverText ? `Last: ${lastFailoverText}` : '';
+    }
+
+    function openCommunitySubsFromChain() {
+      closeProxyChainModal();
+      openSubsModal();
+    }
+
+    async function triggerProxyChainFailover() {
+      const errEl = document.getElementById('proxyChainModalError');
+      const btn = document.getElementById('btnProxyChainFailover');
+      if (errEl) errEl.textContent = '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Switching...'; }
+      try {
+        const res = await fetch('/api/proxy-chain/failover', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({})
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          if (errEl) errEl.textContent = data.error || data.message || 'Failover failed';
+          return;
+        }
+        const cfg = data.proxy_chain || {};
+        modalFallbackExitIds = Array.isArray(cfg.fallback_exit_ids) ? [...cfg.fallback_exit_ids] : [];
+        populateProxyChainExitOptions(cfg.exit_node_id || '', cfg.exit_node_tag || '');
+        updateFallbackQueueUI((data.runtime && data.runtime.last_failover) || '');
+        updateProxyChainUI(cfg, data.runtime);
+        showToast(data.message || 'Switched exit node', 'success');
+        await fetchStatus(true);
+      } catch (e) {
+        if (errEl) errEl.textContent = 'Failover error: ' + e;
+      } finally {
+        if (btn) {
+          btn.textContent = 'Failover Now';
+          btn.disabled = (modalFallbackExitIds.length === 0);
+        }
+      }
+    }
+
+    function useScannedExitNode(nodeId) {
+      const sel = document.getElementById('selProxyChainExit');
+      const chk = document.getElementById('chkProxyChainEnabled');
+      const chkFail = document.getElementById('chkProxyChainFailover');
+      if (sel) sel.value = nodeId;
+      if (chk) chk.checked = true;
+      if (Array.isArray(lastChainScanResults) && lastChainScanResults.length > 0) {
+        const backups = lastChainScanResults
+          .filter(item => item && item.id && item.id !== nodeId && (item.gemini_ready || item.google_clean || item.reachable))
+          .map(item => item.id)
+          .slice(0, 8);
+        modalFallbackExitIds = backups;
+        if (chkFail && backups.length > 0) chkFail.checked = true;
+        updateFallbackQueueUI('');
+      }
+      showToast('Exit node & backups queued — click Save & Apply to activate', 'info');
+    }
+
+    async function scanCleanExits() {
+      const errEl = document.getElementById('proxyChainModalError');
+      const scanEl = document.getElementById('proxyChainScanResults');
+      const btn = document.getElementById('btnScanCleanExits');
+      if (errEl) errEl.textContent = '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Scanning nodes...'; }
+      if (scanEl) {
+        scanEl.classList.add('visible');
+        scanEl.innerHTML = '<div style="font-size:12px;color:var(--text-muted);padding:8px;">Testing compatible servers through your active tunnel &amp; checking Google Region...</div>';
+      }
+      try {
+        const res = await fetch('/api/proxy-chain/scan', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ max_candidates: 16 })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          if (scanEl) scanEl.classList.remove('visible');
+          if (errEl) errEl.textContent = data.error || 'Scan failed';
+          return;
+        }
+        const results = Array.isArray(data.results) ? data.results : [];
+        lastChainScanResults = results;
+        if (!scanEl) return;
+        if (results.length === 0) {
+          scanEl.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:8px;">${escapeHtml(data.message || 'No compatible exit nodes found.')} <button type="button" class="btn-action btn-sm" style="margin-left:6px;" onclick="openCommunitySubsFromChain()">Community Sources</button></div>`;
+          return;
+        }
+        scanEl.innerHTML = '';
+        results.forEach((item) => {
+          const row = document.createElement('div');
+          row.className = 'chain-scan-item';
+          let pillHtml = '<span class="chain-pill bad">Dead</span>';
+          if (item.gemini_ready) {
+            pillHtml = `<span class="chain-pill ok">Gemini OK · ${escapeHtml(item.google_region || item.exit_country || 'Clean')}</span>`;
+          } else if (item.google_clean === true) {
+            pillHtml = `<span class="chain-pill ok">Google: ${escapeHtml(item.google_region)}</span>`;
+          } else if (item.google_clean === false) {
+            pillHtml = `<span class="chain-pill bad">Google: ${escapeHtml(item.google_region)}</span>`;
+          } else if (item.reachable) {
+            pillHtml = `<span class="chain-pill warn">${escapeHtml(item.exit_country || 'Reachable')}</span>`;
+          }
+          const latTxt = (typeof item.latency_ms === 'number') ? `${item.latency_ms}ms` : 'timeout';
+          row.innerHTML = `
+            <div class="chain-scan-meta">
+              <div class="chain-scan-title">[${escapeHtml(String(item.type || '').toUpperCase())}] ${escapeHtml(item.tag || item.server || '')}</div>
+              <div class="chain-scan-sub">
+                ${pillHtml}
+                <span>${escapeHtml(latTxt)}</span>
+                ${item.exit_ip ? `<span>${escapeHtml(item.exit_ip)}</span>` : ''}
+              </div>
+            </div>
+          `;
+          if (item.reachable) {
+            const useBtn = document.createElement('button');
+            useBtn.type = 'button';
+            useBtn.className = 'btn-action btn-sm' + (item.gemini_ready || item.google_clean ? ' btn-primary' : '');
+            useBtn.textContent = 'Use';
+            useBtn.addEventListener('click', () => useScannedExitNode(item.id));
+            row.appendChild(useBtn);
+          }
+          scanEl.appendChild(row);
+        });
+      } catch (e) {
+        if (errEl) errEl.textContent = 'Scan error: ' + e;
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Auto-Find Clean Exit'; }
+      }
+    }
+
+    async function saveProxyChainModal() {
+      const errEl = document.getElementById('proxyChainModalError');
+      const btn = document.getElementById('btnSaveProxyChain');
+      const chk = document.getElementById('chkProxyChainEnabled');
+      const sel = document.getElementById('selProxyChainExit');
+      if (errEl) errEl.textContent = '';
+
+      const enabled = !!(chk && chk.checked);
+      const chkFail = document.getElementById('chkProxyChainFailover');
+      const autoFailover = !!(chkFail && chkFail.checked);
+      const exitNodeId = sel ? sel.value : '';
+      const selectedOpt = (sel && sel.selectedIndex >= 0) ? sel.options[sel.selectedIndex] : null;
+      const exitNodeTag = selectedOpt ? (selectedOpt.dataset.tag || '') : '';
+      const domains = getModalChainDomains();
+      const fallbacks = modalFallbackExitIds.filter(fid => fid && fid !== exitNodeId);
+
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/proxy-chain', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            enabled,
+            mode: modalChainMode,
+            exit_node_id: exitNodeId,
+            exit_node_tag: exitNodeTag,
+            domains,
+            auto_failover: autoFailover,
+            fallback_exit_ids: fallbacks
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          if (errEl) errEl.textContent = data.error || 'Could not save Proxy Chain settings';
+          return;
+        }
+        updateProxyChainUI(data.proxy_chain, data.runtime);
+        closeProxyChainModal();
+        showToast(
+          data.reloaded ? 'Proxy Chain saved & active core reloaded' : 'Proxy Chain settings saved',
+          'success'
+        );
+        await fetchStatus(true);
+      } catch (e) {
+        if (errEl) errEl.textContent = 'Save failed: ' + e;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    const proxyChainOverlay = document.getElementById('proxyChainModal');
+    let isProxyChainDown = false;
+    if (proxyChainOverlay) {
+      proxyChainOverlay.addEventListener('mousedown', (e) => {
+        isProxyChainDown = (e.target === proxyChainOverlay);
+      });
+      proxyChainOverlay.addEventListener('mouseup', (e) => {
+        if (isProxyChainDown && e.target === proxyChainOverlay) {
+          closeProxyChainModal();
+        }
+        isProxyChainDown = false;
+      });
+    }
+
     async function copyTerminalProxy() {
       try {
         const res = await fetch('/api/terminal-proxy-command', { method: 'POST' });
@@ -3973,6 +5810,35 @@
       }
     }
 
+    let pingAllRunning = false;
+    let pingAllCancelled = false;
+
+    function _pingParamsForNode(target) {
+      const raw = (target && target.raw) || {};
+      const tls = raw.tls || {};
+      const proto = (target && target.type ? target.type : '').toLowerCase();
+      const isTlsNode = !!(tls.enabled || raw.security === 'tls' || raw.security === 'reality' || proto === 'hy2' || proto === 'hysteria2' || proto === 'tuic');
+      const sni = isTlsNode ? (tls.server_name || raw.sni || undefined) : undefined;
+      return { server: target.server, port: Number(target.port), sni };
+    }
+
+    function _updateCardPingDom(nodeId, pingVal, attempted) {
+      const card = Array.from(document.querySelectorAll('.node-card')).find(el => el.dataset.id === nodeId);
+      if (!card) return;
+      const badge = card.querySelector('.ping-badge');
+      if (!badge) return;
+      if (pingVal !== null && pingVal !== undefined) {
+        badge.textContent = `${pingVal} ms`;
+        badge.className = 'ping-badge ' + (pingVal < 160 ? 'ping-green' : pingVal < 350 ? 'ping-amber' : 'ping-red');
+      } else if (attempted) {
+        badge.textContent = (typeof t === 'function' && I18N[currentLang]?.timeout) ? t('timeout') : 'Timeout';
+        badge.className = 'ping-badge ping-red';
+      } else {
+        badge.textContent = (typeof t === 'function' && I18N[currentLang]?.ping) ? t('ping') : 'Ping';
+        badge.className = 'ping-badge';
+      }
+    }
+
     async function pingSingle(server, port, el, nodeId) {
       if (el) {
         el.textContent = '...';
@@ -3980,15 +5846,11 @@
       }
       try {
         const target = nodeId ? findNode(nodeId, server, port) : null;
-        const raw = (target && target.raw) || {};
-        const tls = raw.tls || {};
-        const proto = (target && target.type ? target.type : '').toLowerCase();
-        const isTlsNode = !!(tls.enabled || raw.security === 'tls' || raw.security === 'reality' || proto === 'hy2' || proto === 'hysteria2' || proto === 'tuic');
-        const sni = isTlsNode ? (tls.server_name || raw.sni || undefined) : undefined;
+        const payload = target ? _pingParamsForNode(target) : { server, port: Number(port), sni: undefined };
         const res = await fetch('/api/ping', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ server, port: Number(port), sni })
+          body: JSON.stringify(payload)
         });
         const data = await res.json();
         let updated = false;
@@ -3998,6 +5860,7 @@
             n.ping = data.ping;
             pingCacheById[nid] = data.ping;
             pingAttemptedIds.add(nid);
+            _updateCardPingDom(nid, data.ping, true);
             updated = true;
           }
         });
@@ -4011,31 +5874,98 @@
     }
 
     async function pingAllNodes() {
-      const btn = document.getElementById('btnPingAll');
-      if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> <span>Pinging...</span>';
+      if (pingAllRunning) {
+        pingAllCancelled = true;
+        return;
       }
-      showToast('Measuring latency for all servers...', 'info');
+      const sourceList = (typeof lastFilteredNodes !== 'undefined' && Array.isArray(lastFilteredNodes) && lastFilteredNodes.length)
+        ? lastFilteredNodes
+        : allNodes;
+      const targets = sourceList.slice();
+      const total = targets.length;
+      if (!total) return;
+
+      pingAllRunning = true;
+      pingAllCancelled = false;
+      const btn = document.getElementById('btnPingAll');
+      const spinSvg = '<svg class="spin" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>';
+      const updateBtnProgress = (doneCount) => {
+        if (!btn) return;
+        btn.disabled = false;
+        btn.innerHTML = `${spinSvg} <span>${doneCount}/${total}</span>`;
+        btn.title = (I18N[currentLang]?.cancelPingHint) || 'Click to stop pinging';
+      };
+      updateBtnProgress(0);
+
+      // Mark visible target badges as pending immediately
+      targets.forEach(n => {
+        const nid = getNodeId(n);
+        const card = Array.from(document.querySelectorAll('.node-card')).find(el => el.dataset.id === nid);
+        const badge = card && card.querySelector('.ping-badge');
+        if (badge) {
+          badge.textContent = '...';
+          badge.className = 'ping-badge';
+        }
+      });
+
+      let done = 0;
+      let aliveCount = 0;
+      let cursor = 0;
+      const concurrency = Math.min(8, total);
+
+      async function worker() {
+        while (!pingAllCancelled) {
+          const idx = cursor++;
+          if (idx >= total) break;
+          const target = targets[idx];
+          const nid = getNodeId(target);
+          let pingVal = null;
+          try {
+            const res = await fetch('/api/ping', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(_pingParamsForNode(target))
+            });
+            if (res.ok) {
+              const data = await res.json();
+              pingVal = (data && typeof data.ping === 'number') ? data.ping : null;
+            }
+          } catch (_) {
+            pingVal = null;
+          }
+          target.ping = pingVal;
+          const liveNode = allNodes.find(n => getNodeId(n) === nid);
+          if (liveNode) liveNode.ping = pingVal;
+          pingCacheById[nid] = pingVal;
+          pingAttemptedIds.add(nid);
+          if (pingVal !== null) aliveCount += 1;
+          _updateCardPingDom(nid, pingVal, true);
+          done += 1;
+          updateBtnProgress(done);
+        }
+      }
 
       try {
-        const res = await fetch('/api/ping-all', { method: 'POST' });
-        const updated = await res.json();
-        allNodes = updated;
-        allNodes.forEach(n => {
-          const nid = getNodeId(n);
-          pingCacheById[nid] = n.ping;
-          pingAttemptedIds.add(nid);
-        });
+        await Promise.all(Array.from({ length: concurrency }, () => worker()));
         renderNodes();
-        const aliveCount = allNodes.filter(n => n.ping !== null).length;
-        showToast(`Ping completed: ${aliveCount}/${allNodes.length} servers responsive`, 'success');
+        if (pingAllCancelled) {
+          const msg = (I18N[currentLang]?.pingCancelled || 'Ping stopped ({done}/{total})')
+            .replace('{done}', done).replace('{total}', total);
+          showToast(msg, 'info');
+        } else {
+          const msg = (I18N[currentLang]?.pingComplete || 'Ping completed: {alive}/{total} servers responsive')
+            .replace('{alive}', aliveCount).replace('{total}', total);
+          showToast(msg, 'success');
+        }
       } catch (err) {
         showToast('Ping failed: ' + err, 'error');
       } finally {
+        pingAllRunning = false;
+        pingAllCancelled = false;
         if (btn) {
           btn.disabled = false;
-          btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span>Ping</span>';
+          btn.removeAttribute('title');
+          btn.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg> <span data-i18n="ping">${typeof t === 'function' ? t('ping') : 'Ping'}</span>`;
         }
       }
     }
@@ -4479,23 +6409,28 @@
     function populateFilterDropdown() {
       const sel = document.getElementById('filterSelect');
       if (!sel) return;
+      const scopePool = allNodes.filter(n => {
+        if (currentScope === 'mine') return !isCommunityNode(n);
+        if (currentScope === 'community') return isCommunityNode(n);
+        return true;
+      });
       const profiles = [...new Set(
-        allNodes
+        scopePool
           .map(n => n.profile)
           .filter(p => p && p !== 'Custom')
       )].sort((a, b) => a.localeCompare(b));
 
       const protocols = [...new Set(
-        allNodes
+        scopePool
           .map(n => (n.type || '').toLowerCase())
           .filter(Boolean)
       )].sort((a, b) => a.localeCompare(b));
 
       const prev = currentFilter;
       let html = `
-        <option value="all">All Servers</option>
-        <option value="subs">Subscriptions</option>
-        <option value="custom">Custom</option>
+        <option value="all">${escapeHtml(t('filterAll'))}</option>
+        <option value="subs">${escapeHtml(t('filterSubs'))}</option>
+        <option value="custom">${escapeHtml(t('filterCustom'))}</option>
       `;
       if (profiles.length > 0) {
         html += `<optgroup label="Subscription Profiles">` +
@@ -4702,7 +6637,71 @@
     // Subscriptions Management
     async function openSubsModal() {
       openModalEl('subsModal');
-      await fetchSubscriptions();
+      await Promise.all([fetchSubscriptions(), fetchCommunitySubscriptions()]);
+    }
+
+    async function fetchCommunitySubscriptions() {
+      const listEl = document.getElementById('communitySubsList');
+      const noticeEl = document.getElementById('communitySubsNotice');
+      if (!listEl) return;
+      listEl.innerHTML = '<div style="font-size: 11px; color: var(--text-dim); padding: 4px;">Loading community sources...</div>';
+      try {
+        const res = await fetch('/api/community-subscriptions');
+        const data = await res.json();
+        if (noticeEl) {
+          noticeEl.textContent = t('communityNotice');
+        }
+        const sources = Array.isArray(data.sources) ? data.sources : [];
+        listEl.innerHTML = '';
+        sources.forEach((src) => {
+          const row = document.createElement('div');
+          row.className = 'community-sub-row';
+          row.innerHTML = `
+            <div class="community-sub-info">
+              <div class="community-sub-title">
+                <span>${escapeHtml(src.name || src.repo || '')}</span>
+                <span class="control-badge-mini">${escapeHtml(src.protocols || 'Mixed')}</span>
+                <span style="font-size: 10px; color: var(--text-dim);">${escapeHtml(src.repo || '')}</span>
+              </div>
+              <div class="community-sub-note">${escapeHtml(src.note || '')}</div>
+            </div>
+          `;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = src.added ? 'btn-action btn-sm' : 'btn-action btn-sm btn-primary';
+          btn.textContent = src.added ? t('communityAdded') : t('communityImport');
+          btn.disabled = !!src.added;
+          if (!src.added) {
+            btn.addEventListener('click', () => importCommunitySubscription(src.id, btn));
+          }
+          row.appendChild(btn);
+          listEl.appendChild(row);
+        });
+      } catch (e) {
+        listEl.innerHTML = `<div style="font-size: 11px; color: var(--accent-rose-text);">Could not load sources: ${escapeHtml(e)}</div>`;
+      }
+    }
+
+    async function importCommunitySubscription(sourceId, btnEl) {
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = t('communityImporting'); }
+      try {
+        const res = await fetch('/api/community-subscriptions/import', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source_id: sourceId })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.success === false) {
+          showToast(data.error || data.message || 'Community import failed', 'error');
+          if (btnEl) { btnEl.disabled = false; btnEl.textContent = t('communityImport'); }
+          return;
+        }
+        showToast(t('communityImportedToast', { msg: data.message || 'Imported' }), 'success');
+        await Promise.all([fetchSubscriptions(), fetchCommunitySubscriptions(), fetchNodes()]);
+      } catch (e) {
+        showToast('Import error: ' + e, 'error');
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = t('communityImport'); }
+      }
     }
 
     function closeSubsModal() {
@@ -4786,8 +6785,7 @@
         const data = await res.json();
         if (data.success) {
           showToast('Subscription removed', 'success');
-          await fetchSubscriptions();
-          await fetchNodes();
+          await Promise.all([fetchSubscriptions(), fetchCommunitySubscriptions(), fetchNodes()]);
         }
       } catch (e) {
         showToast('Delete error: ' + e, 'error');
@@ -5864,6 +7862,7 @@
             const action = actionEl.dataset.action;
             const nodeId = actionEl.dataset.id;
             if (action === 'connect') connectNode(nodeId);
+            else if (action === 'toggle-bulk') toggleNodeBulkSelection(nodeId);
             else if (action === 'inspect') openInspector(nodeId);
             else if (action === 'copy-link') copyDirectNodeLink(nodeId);
             else if (action === 'edit') editNode(nodeId);
@@ -5878,11 +7877,15 @@
           if (e.target.closest('.node-right')) return;
           const card = e.target.closest('.node-card');
           if (card && card.dataset.id) {
-            selectNode(card, card.dataset.id);
+            if (bulkSelectMode) {
+              toggleNodeBulkSelection(card.dataset.id);
+            } else {
+              selectNode(card, card.dataset.id);
+            }
           }
         });
         nodesEl.addEventListener('dblclick', (e) => {
-          if (e.target.closest('.node-right') || e.target.closest('[data-action]')) return;
+          if (bulkSelectMode || e.target.closest('.node-right') || e.target.closest('[data-action]')) return;
           const card = e.target.closest('.node-card');
           if (card && card.dataset.id) {
             connectNode(card.dataset.id);
@@ -5946,6 +7949,14 @@
         });
       }
 
+      document.addEventListener('click', (e) => {
+        const wrap = document.getElementById('langPickerWrap');
+        if (wrap && !wrap.contains(e.target)) closeLangMenu();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeLangMenu();
+      });
+
       document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
           fetchStatus(true);
@@ -5976,6 +7987,7 @@
 
     // Init
     setupDelegatedListeners();
+    applyLanguage(currentLang);
     fetchStatus(true);
     fetchNodes();
     setTimeout(() => checkForUpdates(false), 700);

@@ -29,6 +29,8 @@ import threading
 import ipaddress
 import tempfile
 import resource
+import copy
+import concurrent.futures
 from typing import Optional, List, Dict, Tuple
 
 # --- Paths & Constants ---
@@ -41,7 +43,97 @@ SAVED_SYSTEM_PROXY_FILE = os.path.join(XHM_DATA_DIR, "saved_system_proxy.json")
 INSTALL_META_FILE = os.path.join(XHM_DATA_DIR, "install_meta.json")
 UPDATE_CACHE_FILE = os.path.join(XHM_DATA_DIR, "update_cache.json")
 DNS_HOSTS_FILE = os.path.join(XHM_DATA_DIR, "dns_hosts.json")
+PROXY_CHAIN_FILE = os.path.join(XHM_DATA_DIR, "proxy_chain.json")
 DEFAULT_REPO_URL = "https://github.com/Man30ur/xhm.git"
+
+PROXY_CHAIN_PRESETS = {
+    "gemini": {
+        "label": "Google Gemini & AI",
+        "domains": [
+            "gemini.google.com",
+            "gemini.gstatic.com",
+            "bard.google.com",
+            "aistudio.google.com",
+            "makersuite.google.com",
+            "generativelanguage.googleapis.com",
+            "alkalimakersuite-pa.clients6.google.com",
+            "proactivebackend-pa.googleapis.com",
+        ],
+    },
+    "openai": {
+        "label": "ChatGPT / OpenAI",
+        "domains": [
+            "chatgpt.com",
+            "openai.com",
+            "oaistatic.com",
+            "oaiusercontent.com",
+        ],
+    },
+    "claude": {
+        "label": "Claude / Anthropic",
+        "domains": [
+            "claude.ai",
+            "anthropic.com",
+        ],
+    },
+}
+
+GOOGLE_BLOCKED_REGIONS = {
+    "iran",
+    "russia",
+    "russian federation",
+    "belarus",
+    "china",
+    "north korea",
+    "syria",
+    "cuba",
+    "crimea",
+    "hong kong",
+}
+
+XRAY_CHAIN_EXIT_PROTOCOLS = {"vless", "vmess", "trojan", "shadowsocks", "ss", "socks", "http"}
+SINGBOX_CHAIN_EXIT_PROTOCOLS = {
+    "vless", "vmess", "trojan", "shadowsocks", "ss", "socks", "http",
+    "hysteria2", "hy2", "tuic", "wireguard",
+}
+TCP_ONLY_PRIMARY_PROTOCOLS = {"ssh"}
+UDP_ONLY_EXIT_PROTOCOLS = {"hysteria2", "hy2", "tuic", "wireguard"}
+
+CHAIN_HEALTH_INTERVAL_SEC = 75
+CHAIN_FAILOVER_THRESHOLD = 2
+CHAIN_FAILOVER_COOLDOWN_SEC = 60
+
+COMMUNITY_SUBSCRIPTION_SECURITY_NOTICE = (
+    "Public community configs are operated by third parties. Use them for Split Proxy Chain "
+    "(e.g., Gemini/AI) and avoid banking or sensitive logins."
+)
+
+COMMUNITY_SUBSCRIPTION_SOURCES = [
+    {
+        "id": "matinghanbari-vless",
+        "name": "Community: VLESS (Filtered)",
+        "repo": "MatinGhanbari/v2ray-configs",
+        "url": "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/vless.txt",
+        "protocols": "VLESS",
+        "note": "TCP-friendly filtered VLESS nodes (great 2nd hop for SSH)",
+    },
+    {
+        "id": "matinghanbari-trojan",
+        "name": "Community: Trojan (Filtered)",
+        "repo": "MatinGhanbari/v2ray-configs",
+        "url": "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/filtered/subs/trojan.txt",
+        "protocols": "Trojan",
+        "note": "TCP-friendly filtered Trojan nodes for Split Chain",
+    },
+    {
+        "id": "barryfar-sub1",
+        "name": "Community: barry-far Sub 1",
+        "repo": "barry-far/V2ray-config",
+        "url": "https://raw.githubusercontent.com/barry-far/V2ray-config/main/Sub1.txt",
+        "protocols": "Mixed",
+        "note": "Auto-updated multi-protocol pool (~150 nodes)",
+    },
+]
 
 DEFAULT_DNS_HOSTS_PRESETS = [
     {
@@ -1700,7 +1792,25 @@ def _is_ssl_verify_error(exc: Exception) -> bool:
     return isinstance(reason, (ssl.SSLError, ssl.CertificateError))
 
 
-def fetch_subscription(url: str, default_name: str = "Subscription") -> List[Dict]:
+def _open_sub_url(req: urllib.request.Request, ctx: ssl.SSLContext, timeout: int = 12, http_proxy_port: Optional[int] = None):
+    """Open a subscription URL, optionally routing through XHM's active local HTTP proxy with direct fallback."""
+    if isinstance(http_proxy_port, int) and http_proxy_port > 0:
+        opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({
+                "http": f"http://127.0.0.1:{http_proxy_port}",
+                "https": f"http://127.0.0.1:{http_proxy_port}",
+            }),
+            urllib.request.HTTPSHandler(context=ctx),
+        )
+        try:
+            return opener.open(req, timeout=timeout)
+        except Exception as exc:
+            if _is_ssl_verify_error(exc):
+                raise
+    return urllib.request.urlopen(req, context=ctx, timeout=timeout)
+
+
+def fetch_subscription(url: str, default_name: str = "Subscription", http_proxy_port: Optional[int] = None) -> List[Dict]:
     """Fetch subscription URL and decode URI lists, base64 blobs, or Sing-box JSON profiles."""
     nodes = []
     headers = {
@@ -1711,13 +1821,13 @@ def fetch_subscription(url: str, default_name: str = "Subscription") -> List[Dic
     ctx = ssl.create_default_context()
     try:
         try:
-            resp = urllib.request.urlopen(req, context=ctx, timeout=12)
+            resp = _open_sub_url(req, ctx, timeout=12, http_proxy_port=http_proxy_port)
         except Exception as exc:
             if not _is_ssl_verify_error(exc):
                 raise
             # Personal-use convenience: allow self-signed subscription panels on TLS cert failure only.
             unverified_ctx = ssl._create_unverified_context()
-            resp = urllib.request.urlopen(req, context=unverified_ctx, timeout=12)
+            resp = _open_sub_url(req, unverified_ctx, timeout=12, http_proxy_port=http_proxy_port)
 
         with resp as response:
             raw_bytes = response.read()
@@ -2103,6 +2213,57 @@ class CustomConfigStore:
             return True
 
     @classmethod
+    def delete_nodes_bulk(cls, node_ids: List[str]) -> int:
+        """Delete multiple nodes atomically by ID and record subscription tombstones."""
+        target_ids = {str(x).strip() for x in (node_ids or []) if str(x).strip()}
+        if not target_ids:
+            return 0
+        with _store_lock:
+            nodes = cls.load_nodes()
+            removed = []
+            kept = []
+            for n in nodes:
+                nid = n.get("id") or get_node_identity(n)
+                if nid in target_ids:
+                    removed.append(n)
+                else:
+                    kept.append(n)
+            if not removed:
+                return 0
+
+            cls.save_nodes(kept)
+            subs = cls.load_subscriptions()
+            if not subs:
+                return len(removed)
+
+            subs_changed = False
+            for n in removed:
+                if _infer_is_custom_node(n, subs):
+                    continue
+                nid = n.get("id") or get_node_identity(n)
+                sub_url = str(n.get("subscription_url") or "")
+                profile = str(n.get("profile") or "")
+                for s in subs:
+                    url = str(s.get("url") or "")
+                    name = str(s.get("name") or "")
+                    belongs = (sub_url and url == sub_url) or (not sub_url and profile and name == profile)
+                    if not belongs:
+                        continue
+                    excluded = [str(x) for x in (s.get("excluded_ids") or []) if x]
+                    if nid and nid not in excluded:
+                        excluded.append(nid)
+                        s["excluded_ids"] = excluded
+                    s["count"] = sum(
+                        1 for kn in kept if _node_belongs_to_subscription(kn, url, name)
+                    )
+                    subs_changed = True
+                    break
+
+            if subs_changed:
+                cls.save_subscriptions(subs)
+            return len(removed)
+
+    @classmethod
     def clear_all_nodes(cls) -> bool:
         """Clear manual/custom nodes while preserving subscription-managed nodes."""
         with _store_lock:
@@ -2132,7 +2293,7 @@ class CustomConfigStore:
             _atomic_write_json(SUBSCRIPTIONS_FILE, subs)
 
     @classmethod
-    def add_subscription(cls, url: str, name: str = "") -> Tuple[int, str]:
+    def add_subscription(cls, url: str, name: str = "", http_proxy_port: Optional[int] = None) -> Tuple[int, str]:
         """Fetch subscription, sync its proxies, and save URL for future updates."""
         url = (url or "").strip()
         with _store_lock:
@@ -2148,7 +2309,11 @@ class CustomConfigStore:
                         idx += 1
                     name = f"Subscription {idx}"
 
-        nodes = fetch_subscription(url, default_name=name)
+        nodes = (
+            fetch_subscription(url, default_name=name, http_proxy_port=http_proxy_port)
+            if http_proxy_port
+            else fetch_subscription(url, default_name=name)
+        )
         if not nodes:
             return 0, "No valid proxies found in this subscription."
 
@@ -2192,7 +2357,7 @@ class CustomConfigStore:
             return True
 
     @classmethod
-    def update_all_subscriptions(cls) -> Tuple[int, str]:
+    def update_all_subscriptions(cls, http_proxy_port: Optional[int] = None) -> Tuple[int, str]:
         """Re-fetch all saved subscriptions, syncing additions, updates, and removals."""
         with _store_lock:
             subs = cls.load_subscriptions()
@@ -2209,7 +2374,11 @@ class CustomConfigStore:
             if not url:
                 continue
             try:
-                nodes = fetch_subscription(url, default_name=name)
+                nodes = (
+                    fetch_subscription(url, default_name=name, http_proxy_port=http_proxy_port)
+                    if http_proxy_port
+                    else fetch_subscription(url, default_name=name)
+                )
                 if nodes:
                     synced_cnt, new_cnt = cls._sync_subscription_nodes(url, name, nodes)
                     total_synced += synced_cnt
@@ -2443,6 +2612,17 @@ def outbound_to_link(node: dict) -> str:
     return ""
 
 
+def is_community_node(node: Optional[dict]) -> bool:
+    """Return True if a node comes from an optional public community subscription source."""
+    if not isinstance(node, dict):
+        return False
+    sub_url = str(node.get("subscription_url") or "").strip()
+    if sub_url and sub_url in {s["url"] for s in COMMUNITY_SUBSCRIPTION_SOURCES}:
+        return True
+    profile = str(node.get("profile") or "").strip().lower()
+    return profile.startswith("community:")
+
+
 # --- Node Loader ---
 def load_all_nodes() -> List[Dict]:
     """Extract valid proxy nodes from custom configs and subscriptions."""
@@ -2457,6 +2637,7 @@ def load_all_nodes() -> List[Dict]:
             seen_ids.add(nid)
             cn["id"] = nid
             cn["is_custom"] = _infer_is_custom_node(cn, subs)
+            cn["is_community"] = is_community_node(cn)
             if not cn.get("link"):
                 cn["link"] = outbound_to_link(cn)
             nodes.append(cn)
@@ -2486,6 +2667,8 @@ def _find_xray_asset_file(filename: str) -> Optional[str]:
 def singbox_to_xray_outbound(sb: dict) -> dict:
     """Converts a sing-box outbound to an Xray compatible outbound."""
     t = sb.get("type", "").lower()
+    if t == "ss":
+        t = "shadowsocks"
     server = sb.get("server")
     port = int(sb.get("server_port", 443))
 
@@ -2658,6 +2841,17 @@ def singbox_to_xray_outbound(sb: dict) -> dict:
                 "users": users,
             }]
         }
+    elif t == "http":
+        user = sb.get("username") or sb.get("user") or ""
+        pw = sb.get("password") or ""
+        users = [{"user": user, "pass": pw}] if (user or pw) else []
+        outbound["settings"] = {
+            "servers": [{
+                "address": server,
+                "port": port,
+                "users": users,
+            }]
+        }
 
     return outbound
 
@@ -2788,25 +2982,174 @@ def get_active_dns_hosts_map() -> Dict[str, str]:
     }
 
 
-def build_singbox_run_config(
-    node_raw: dict,
-    proxy_port: int,
-    api_port: int,
-    allow_lan: bool = False,
-    dns_hosts: Optional[Dict[str, str]] = None,
-) -> dict:
-    """Build complete runnable sing-box config for Sing-box core with DNS and internal network bypass."""
-    listen_addr = "0.0.0.0" if allow_lan else "127.0.0.1"
-    tag = node_raw.get("tag") or "proxy"
-    raw_copy = dict(node_raw)
+def _default_proxy_chain_domains() -> List[str]:
+    return list(PROXY_CHAIN_PRESETS["gemini"]["domains"])
 
-    # Clean out internal XHM metadata before passing outbound to sing-box
+
+def normalize_proxy_chain_config(raw_cfg: Optional[dict]) -> dict:
+    """Validate and normalize multi-hop Proxy Chain configuration."""
+    cfg = raw_cfg if isinstance(raw_cfg, dict) else {}
+    enabled = bool(cfg.get("enabled", False))
+    mode = str(cfg.get("mode") or "split").strip().lower()
+    if mode not in ("split", "full"):
+        raise ValueError(f"Unsupported proxy chain mode: {mode!r}")
+
+    exit_node_id = str(cfg.get("exit_node_id") or "").strip()
+    exit_node_tag = str(cfg.get("exit_node_tag") or "").strip()
+
+    raw_domains = cfg.get("domains")
+    if raw_domains is None:
+        raw_domains = _default_proxy_chain_domains()
+    elif isinstance(raw_domains, str):
+        raw_domains = [line.strip() for line in re.split(r"[\n,;]+", raw_domains) if line.strip()]
+    elif not isinstance(raw_domains, list):
+        raise ValueError("Proxy chain domains must be a list or newline-separated string.")
+
+    domains: List[str] = []
+    seen = set()
+    for item in raw_domains:
+        text = str(item or "").strip()
+        if not text:
+            continue
+        dom = _normalize_dns_host_domain(text)
+        if dom not in seen:
+            seen.add(dom)
+            domains.append(dom)
+
+    if enabled and not exit_node_id and not exit_node_tag:
+        raise ValueError("Select a 2nd-hop Exit Node before enabling Proxy Chain.")
+    if enabled and mode == "split" and not domains:
+        raise ValueError("Add at least one domain for Split mode, or switch to Full Chain.")
+
+    auto_failover = bool(cfg.get("auto_failover", False))
+    raw_fallbacks = cfg.get("fallback_exit_ids")
+    fallback_exit_ids: List[str] = []
+    if isinstance(raw_fallbacks, list):
+        seen_fb = set()
+        for item in raw_fallbacks:
+            fid = str(item or "").strip()
+            if not fid or fid == exit_node_id or fid in seen_fb:
+                continue
+            seen_fb.add(fid)
+            fallback_exit_ids.append(fid)
+            if len(fallback_exit_ids) >= 10:
+                break
+
+    return {
+        "enabled": enabled,
+        "mode": mode,
+        "exit_node_id": exit_node_id,
+        "exit_node_tag": exit_node_tag,
+        "domains": domains,
+        "auto_failover": auto_failover,
+        "fallback_exit_ids": fallback_exit_ids,
+    }
+
+
+def load_proxy_chain_config() -> dict:
+    """Load persisted Proxy Chain configuration, or return clean defaults."""
+    if os.path.exists(PROXY_CHAIN_FILE):
+        try:
+            with open(PROXY_CHAIN_FILE, "r", encoding="utf-8") as f:
+                raw = json.load(f)
+            return normalize_proxy_chain_config(raw)
+        except Exception:
+            pass
+    return {
+        "enabled": False,
+        "mode": "split",
+        "exit_node_id": "",
+        "exit_node_tag": "",
+        "domains": _default_proxy_chain_domains(),
+        "auto_failover": False,
+        "fallback_exit_ids": [],
+    }
+
+
+def save_proxy_chain_config(raw_cfg: dict) -> dict:
+    """Validate and atomically persist Proxy Chain configuration."""
+    current = load_proxy_chain_config()
+    merged = {
+        "enabled": bool(raw_cfg.get("enabled", current.get("enabled", False))),
+        "mode": raw_cfg.get("mode", current.get("mode", "split")),
+        "exit_node_id": raw_cfg.get("exit_node_id", current.get("exit_node_id", "")),
+        "exit_node_tag": raw_cfg.get("exit_node_tag", current.get("exit_node_tag", "")),
+        "domains": raw_cfg["domains"] if "domains" in raw_cfg else current.get("domains", _default_proxy_chain_domains()),
+        "auto_failover": bool(raw_cfg.get("auto_failover", current.get("auto_failover", False))),
+        "fallback_exit_ids": (
+            raw_cfg["fallback_exit_ids"]
+            if "fallback_exit_ids" in raw_cfg
+            else current.get("fallback_exit_ids", [])
+        ),
+    }
+    normalized = normalize_proxy_chain_config(merged)
+    _atomic_write_json(PROXY_CHAIN_FILE, normalized)
+    return normalized
+
+
+def resolve_chain_exit_node(chain_cfg: Optional[dict] = None, nodes: Optional[List[dict]] = None) -> Optional[dict]:
+    """Find the full node dictionary matching the configured Proxy Chain exit node."""
+    cfg = chain_cfg if isinstance(chain_cfg, dict) else load_proxy_chain_config()
+    exit_id = str(cfg.get("exit_node_id") or "").strip()
+    exit_tag = str(cfg.get("exit_node_tag") or "").strip()
+    if not exit_id and not exit_tag:
+        return None
+    pool = nodes if nodes is not None else load_all_nodes()
+    if exit_id:
+        for cand in pool:
+            cid = cand.get("id") or get_node_identity(cand)
+            if cid == exit_id:
+                return cand
+    if exit_tag:
+        for cand in pool:
+            if str(cand.get("tag") or "").strip() == exit_tag:
+                return cand
+    return None
+
+
+def _node_uses_singbox_core(node: Optional[dict]) -> bool:
+    if not isinstance(node, dict):
+        return False
+    node_type = str(node.get("type") or (node.get("raw") or {}).get("type") or "").lower()
+    return node_type in ("hysteria2", "hy2", "tuic", "wireguard") or (
+        node_type != "ssh" and not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK))
+    )
+
+
+def check_chain_compatibility(primary_node: Optional[dict], exit_node: Optional[dict]) -> Tuple[bool, str]:
+    """Validate whether exit_node can be safely chained behind primary_node."""
+    if not isinstance(exit_node, dict):
+        return False, "Selected 2nd-hop Exit Node was not found."
+    exit_type = str(exit_node.get("type") or (exit_node.get("raw") or {}).get("type") or "").lower()
+    if exit_type == "ssh":
+        return False, "SSH nodes cannot be used as a 2nd-hop Exit Node. Pick VLESS, VMess, Trojan, Shadowsocks, SOCKS, or HTTP."
+
+    if isinstance(primary_node, dict):
+        if is_same_node(primary_node, exit_node):
+            return False, "Primary node and 2nd-hop Exit Node cannot be the same server."
+        primary_type = str(primary_node.get("type") or (primary_node.get("raw") or {}).get("type") or "").lower()
+        if primary_type in TCP_ONLY_PRIMARY_PROTOCOLS and exit_type in UDP_ONLY_EXIT_PROTOCOLS:
+            return False, "SSH tunnels only forward TCP — choose a VLESS, VMess, Trojan, Shadowsocks, SOCKS, or HTTP exit node."
+        if _node_uses_singbox_core(primary_node):
+            if exit_type not in SINGBOX_CHAIN_EXIT_PROTOCOLS:
+                return False, f"Exit protocol '{exit_type}' is not supported by Sing-box chain mode."
+        else:
+            if exit_type not in XRAY_CHAIN_EXIT_PROTOCOLS:
+                return False, f"Exit protocol '{exit_type}' is not supported as an Xray 2nd hop (requires VLESS, VMess, Trojan, Shadowsocks, SOCKS, or HTTP)."
+    else:
+        if exit_type not in SINGBOX_CHAIN_EXIT_PROTOCOLS:
+            return False, f"Unsupported exit protocol: {exit_type or 'unknown'}"
+
+    return True, ""
+
+
+def _clean_singbox_outbound_fields(node_raw: dict, tag: str) -> dict:
+    """Strip internal XHM metadata and normalize protocol type for sing-box outbounds."""
+    raw_copy = copy.deepcopy(node_raw)
     for k in ("link", "ping", "profile", "profile_id", "subscription_url", "is_custom", "id", "ssh_config_type", "sni"):
         raw_copy.pop(k, None)
-
-    _, phys_iface = get_physical_interface()
     if raw_copy.get("type") == "ssh":
-        clean_outbound = {
+        return {
             "type": "ssh",
             "tag": tag,
             "server": raw_copy.get("server"),
@@ -2814,13 +3157,450 @@ def build_singbox_run_config(
             "user": raw_copy.get("user", ""),
             "password": raw_copy.get("password", ""),
         }
-    else:
-        clean_outbound = raw_copy
-        clean_outbound["tag"] = tag
-        if clean_outbound.get("type") == "hy2":
-            clean_outbound["type"] = "hysteria2"
-        if clean_outbound.get("type") == "ss":
-            clean_outbound["type"] = "shadowsocks"
+    clean_ob = raw_copy
+    clean_ob["tag"] = tag
+    if clean_ob.get("type") == "hy2":
+        clean_ob["type"] = "hysteria2"
+    if clean_ob.get("type") == "ss":
+        clean_ob["type"] = "shadowsocks"
+    tr = clean_ob.get("transport")
+    if isinstance(tr, dict) and str(tr.get("type") or "").lower() == "tcp":
+        if tr.get("header_type") == "http":
+            headers = tr.get("headers") if isinstance(tr.get("headers"), dict) else {}
+            host_hdr = headers.get("Host") or tr.get("host") or ""
+            clean_ob["transport"] = {
+                "type": "http",
+                "path": tr.get("path", "/"),
+                **({"host": [host_hdr] if isinstance(host_hdr, str) else list(host_hdr)} if host_hdr else {}),
+            }
+        else:
+            clean_ob.pop("transport", None)
+    return clean_ob
+
+
+def parse_google_country_from_terms_html(html: str) -> str:
+    """Extract Google's detected Country version from policies.google.com/terms HTML."""
+    text = str(html or "")
+    m = re.search(r"Country version:\s*(?:</a>)?\s*([^<\n\r]+)", text, re.IGNORECASE)
+    if not m:
+        return ""
+    return re.sub(r"\s+", " ", m.group(1)).strip()
+
+
+def _is_google_region_clean(region: str) -> Optional[bool]:
+    """Return True if Google's detected country allows Gemini, False if restricted, None if unknown."""
+    val = str(region or "").strip().lower()
+    if not val:
+        return None
+    for blocked in GOOGLE_BLOCKED_REGIONS:
+        if val == blocked or blocked in val:
+            return False
+    return True
+
+
+def _find_free_local_ports(count: int) -> List[int]:
+    """Reserve and return `count` distinct free localhost TCP ports."""
+    sockets = []
+    ports = []
+    try:
+        for _ in range(max(1, count)):
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.bind(("127.0.0.1", 0))
+            ports.append(int(s.getsockname()[1]))
+            sockets.append(s)
+    finally:
+        for s in sockets:
+            try:
+                s.close()
+            except Exception:
+                pass
+    return ports
+
+
+def _http_get_via_local_proxy(http_port: int, url: str, timeout: float = 6.0) -> Tuple[int, str, int]:
+    """Fetch a URL strictly through 127.0.0.1:<http_port>, bypassing environment proxy vars."""
+    handler = urllib.request.ProxyHandler({
+        "http": f"http://127.0.0.1:{http_port}",
+        "https": f"http://127.0.0.1:{http_port}",
+    })
+    opener = urllib.request.build_opener(handler)
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Accept-Encoding": "gzip",
+        },
+    )
+    t0 = time.perf_counter()
+    try:
+        with opener.open(req, timeout=timeout) as resp:
+            raw = resp.read(1572864)
+            elapsed_ms = round((time.perf_counter() - t0) * 1000)
+            enc = str(resp.headers.get("Content-Encoding") or "").lower()
+            if "gzip" in enc or raw[:2] == b"\x1f\x8b":
+                try:
+                    raw = gzip.decompress(raw)
+                except Exception:
+                    pass
+            return int(getattr(resp, "status", 200) or 200), raw.decode("utf-8", errors="replace"), elapsed_ms
+    except urllib.error.HTTPError as e:
+        elapsed_ms = round((time.perf_counter() - t0) * 1000)
+        try:
+            raw_err = e.read(65536)
+            if raw_err[:2] == b"\x1f\x8b":
+                try:
+                    raw_err = gzip.decompress(raw_err)
+                except Exception:
+                    pass
+            body = raw_err.decode("utf-8", errors="replace")
+        except Exception:
+            body = ""
+        return int(e.code), body, elapsed_ms
+
+
+def _probe_chained_http_port(exit_node: dict, local_http_port: int, timeout: float = 7.0) -> dict:
+    """Probe egress IP, Google Country version, and Gemini reachability through an ephemeral chain port."""
+    nid = exit_node.get("id") or get_node_identity(exit_node)
+    result = {
+        "id": nid,
+        "tag": exit_node.get("tag") or exit_node.get("server") or "Exit",
+        "type": str(exit_node.get("type") or "").lower(),
+        "server": exit_node.get("server") or "",
+        "port": int(exit_node.get("port") or 0),
+        "reachable": False,
+        "exit_ip": "",
+        "exit_country": "",
+        "google_region": "",
+        "google_clean": None,
+        "gemini_http_code": 0,
+        "gemini_ready": False,
+        "latency_ms": None,
+        "error": "",
+    }
+    try:
+        code, body, lat_ms = _http_get_via_local_proxy(local_http_port, "https://ipinfo.io/json", timeout=timeout)
+        if code == 200:
+            try:
+                info = json.loads(body)
+                result["exit_ip"] = str(info.get("ip") or "")
+                result["exit_country"] = str(info.get("country") or "")
+                result["latency_ms"] = lat_ms
+                result["reachable"] = bool(result["exit_ip"])
+            except Exception:
+                pass
+        if not result["reachable"]:
+            code_cf, body_cf, lat_cf = _http_get_via_local_proxy(
+                local_http_port, "https://www.cloudflare.com/cdn-cgi/trace", timeout=timeout
+            )
+            if code_cf == 200 and "ip=" in body_cf:
+                for line in body_cf.splitlines():
+                    if line.startswith("ip="):
+                        result["exit_ip"] = line.split("=", 1)[1].strip()
+                    elif line.startswith("loc="):
+                        result["exit_country"] = line.split("=", 1)[1].strip()
+                result["latency_ms"] = lat_cf
+                result["reachable"] = bool(result["exit_ip"])
+        if not result["reachable"]:
+            result["error"] = "Tunnel reached no egress IP"
+            return result
+
+        terms_code, terms_body, _ = _http_get_via_local_proxy(
+            local_http_port, "https://policies.google.com/terms?hl=en", timeout=timeout
+        )
+        if terms_code == 200:
+            region = parse_google_country_from_terms_html(terms_body)
+            result["google_region"] = region
+            result["google_clean"] = _is_google_region_clean(region)
+
+        try:
+            g_code, _, _ = _http_get_via_local_proxy(
+                local_http_port, "https://gemini.google.com/", timeout=timeout
+            )
+            result["gemini_http_code"] = g_code
+        except Exception:
+            result["gemini_http_code"] = 0
+
+        result["gemini_ready"] = bool(
+            result["google_clean"] is True and result["gemini_http_code"] in (200, 301, 302)
+        )
+        return result
+    except Exception as exc:
+        result["error"] = str(exc)[:120]
+        return result
+
+
+def _build_ephemeral_chain_probe_xray_config(
+    exit_nodes: List[dict],
+    base_socks_port: int,
+    listen_ports: List[int],
+) -> dict:
+    """Build an isolated multi-port Xray config dialing each candidate through base_socks_port."""
+    inbounds = []
+    outbounds = [
+        {
+            "tag": "base-proxy",
+            "protocol": "socks",
+            "settings": {"servers": [{"address": "127.0.0.1", "port": int(base_socks_port)}]},
+        }
+    ]
+    rules = []
+    for idx, (node, port) in enumerate(zip(exit_nodes, listen_ports)):
+        in_tag = f"probe-in-{idx}"
+        out_tag = f"probe-out-{idx}"
+        raw_node = node.get("raw") or node
+        ob = singbox_to_xray_outbound(raw_node)
+        ob["tag"] = out_tag
+        stream = dict(ob.get("streamSettings") or {})
+        sockopt = dict(stream.get("sockopt") or {})
+        sockopt.pop("interface", None)
+        sockopt["dialerProxy"] = "base-proxy"
+        stream["sockopt"] = sockopt
+        ob["streamSettings"] = stream
+
+        inbounds.append({
+            "tag": in_tag,
+            "port": int(port),
+            "listen": "127.0.0.1",
+            "protocol": "http",
+        })
+        outbounds.append(ob)
+        rules.append({
+            "type": "field",
+            "inboundTag": [in_tag],
+            "outboundTag": out_tag,
+        })
+
+    return {
+        "log": {"loglevel": "error"},
+        "policy": {"levels": {"0": {"handshake": 10, "connIdle": 20}}},
+        "inbounds": inbounds,
+        "outbounds": outbounds,
+        "routing": {"domainStrategy": "AsIs", "rules": rules},
+    }
+
+
+def _wait_for_local_ports(ports: List[int], proc: subprocess.Popen, timeout: float = 4.0) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            return False
+        if all(is_port_in_use(p) for p in ports):
+            return True
+        time.sleep(0.08)
+    return False
+
+
+def _stop_ephemeral_proc(proc: Optional[subprocess.Popen]) -> None:
+    if not proc:
+        return
+    try:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=2.0)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=1.0)
+    except Exception:
+        pass
+
+
+def test_chain_exit_node(exit_node: dict, base_socks_port: int, timeout: float = 8.0) -> dict:
+    """Test a single 2nd-hop Exit Node through the active primary SOCKS5 proxy."""
+    if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
+        raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
+    ports = _find_free_local_ports(1)
+    cfg = _build_ephemeral_chain_probe_xray_config([exit_node], base_socks_port, ports)
+    fd, tmp_cfg = tempfile.mkstemp(prefix="xhm_chain_probe_", suffix=".json")
+    proc = None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        proc = subprocess.Popen(
+            [XRAY_BIN, "run", "-c", tmp_cfg],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        if not _wait_for_local_ports(ports, proc, timeout=4.0):
+            return {
+                "id": exit_node.get("id") or get_node_identity(exit_node),
+                "tag": exit_node.get("tag") or "Exit",
+                "type": str(exit_node.get("type") or "").lower(),
+                "reachable": False,
+                "google_region": "",
+                "google_clean": None,
+                "gemini_http_code": 0,
+                "gemini_ready": False,
+                "latency_ms": None,
+                "error": "Xray probe failed to start for this node config",
+            }
+        return _probe_chained_http_port(exit_node, ports[0], timeout=timeout)
+    finally:
+        _stop_ephemeral_proc(proc)
+        try:
+            os.remove(tmp_cfg)
+        except OSError:
+            pass
+
+
+def scan_clean_exit_nodes(
+    primary_node: Optional[dict],
+    base_socks_port: int,
+    candidates: Optional[List[dict]] = None,
+    max_candidates: int = 16,
+    timeout: float = 7.0,
+) -> dict:
+    """Scan saved/subscription nodes through the active primary tunnel to find clean Google/Gemini exits."""
+    if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
+        raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
+    pool = candidates if candidates is not None else load_all_nodes()
+    compatible: List[dict] = []
+    for node in pool:
+        if not isinstance(node, dict):
+            continue
+        ok, _ = check_chain_compatibility(primary_node, node)
+        if not ok:
+            continue
+        ntype = str(node.get("type") or (node.get("raw") or {}).get("type") or "").lower()
+        if ntype not in XRAY_CHAIN_EXIT_PROTOCOLS:
+            continue
+        compatible.append(node)
+
+    if not compatible:
+        return {
+            "tested": 0,
+            "clean_count": 0,
+            "results": [],
+            "message": "No compatible TCP exit nodes (VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP) found in your node list.",
+        }
+
+    def _sort_key(n: dict):
+        p = n.get("ping")
+        return (1 if p is None else 0, p if isinstance(p, (int, float)) and p > 0 else 99999)
+
+    selected = sorted(compatible, key=_sort_key)[: max(1, min(int(max_candidates), 30))]
+    ports = _find_free_local_ports(len(selected))
+    cfg = _build_ephemeral_chain_probe_xray_config(selected, base_socks_port, ports)
+    fd, tmp_cfg = tempfile.mkstemp(prefix="xhm_chain_scan_", suffix=".json")
+    proc = None
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(cfg, f)
+        proc = subprocess.Popen(
+            [XRAY_BIN, "run", "-c", tmp_cfg],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True,
+        )
+        if not _wait_for_local_ports(ports, proc, timeout=5.0):
+            return {
+                "tested": len(selected),
+                "clean_count": 0,
+                "results": [],
+                "message": "Scanner probe could not start (one or more node configs may be malformed).",
+            }
+
+        results: List[dict] = []
+        workers = min(6, len(selected))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = [
+                ex.submit(_probe_chained_http_port, node, port, timeout)
+                for node, port in zip(selected, ports)
+            ]
+            for fut in concurrent.futures.as_completed(futs):
+                results.append(fut.result())
+
+        results.sort(
+            key=lambda r: (
+                0 if r.get("gemini_ready") else (1 if r.get("google_clean") else (2 if r.get("reachable") else 3)),
+                r.get("latency_ms") if isinstance(r.get("latency_ms"), (int, float)) else 99999,
+            )
+        )
+        clean_count = sum(1 for r in results if r.get("gemini_ready") or r.get("google_clean"))
+        return {
+            "tested": len(results),
+            "clean_count": clean_count,
+            "results": results,
+            "message": "" if results else "No exit nodes responded.",
+        }
+    finally:
+        _stop_ephemeral_proc(proc)
+        try:
+            os.remove(tmp_cfg)
+        except OSError:
+            pass
+
+
+def probe_active_chain_exit(http_port: int, chain_cfg: dict, timeout: float = 5.0) -> bool:
+    """Verify whether traffic routed through the active Proxy Chain exit responds cleanly."""
+    mode = str((chain_cfg or {}).get("mode") or "split").lower()
+    if mode == "full":
+        return verify_http_proxy_live(http_port, timeout=timeout)
+    domains = [str(d).strip() for d in ((chain_cfg or {}).get("domains") or []) if str(d).strip()]
+    if not domains:
+        return True
+    target = "gemini.google.com" if "gemini.google.com" in domains else domains[0]
+    try:
+        code, _, _ = _http_get_via_local_proxy(http_port, f"https://{target}/", timeout=timeout)
+        return 100 <= int(code) < 500
+    except Exception:
+        return False
+
+
+def select_working_fallback_exit(
+    primary_node: Optional[dict],
+    base_socks_port: int,
+    fallback_ids: List[str],
+    current_exit_id: str = "",
+    timeout: float = 6.0,
+) -> Optional[dict]:
+    """Find the best working backup Exit Node from fallback_ids via ephemeral chain probes."""
+    if not fallback_ids:
+        return None
+    all_nodes = load_all_nodes()
+    by_id = {(n.get("id") or get_node_identity(n)): n for n in all_nodes}
+    candidates: List[dict] = []
+    for fid in fallback_ids:
+        if not fid or fid == current_exit_id:
+            continue
+        node = by_id.get(fid)
+        if not node:
+            continue
+        ok, _ = check_chain_compatibility(primary_node, node)
+        if ok:
+            candidates.append(node)
+    if not candidates:
+        return None
+    scan_res = scan_clean_exit_nodes(
+        primary_node,
+        base_socks_port,
+        candidates=candidates,
+        max_candidates=min(6, len(candidates)),
+        timeout=timeout,
+    )
+    for item in scan_res.get("results") or []:
+        if item.get("gemini_ready") or item.get("google_clean") or item.get("reachable"):
+            return by_id.get(item.get("id"))
+    return None
+
+
+def build_singbox_run_config(
+    node_raw: dict,
+    proxy_port: int,
+    api_port: int,
+    allow_lan: bool = False,
+    dns_hosts: Optional[Dict[str, str]] = None,
+    chain_exit: Optional[dict] = None,
+) -> dict:
+    """Build complete runnable sing-box config for Sing-box core with DNS and internal network bypass."""
+    listen_addr = "0.0.0.0" if allow_lan else "127.0.0.1"
+    tag = node_raw.get("tag") or "proxy"
+    _, phys_iface = get_physical_interface()
+    clean_outbound = _clean_singbox_outbound_fields(node_raw, tag)
 
     if phys_iface and not clean_outbound.get("bind_interface"):
         clean_outbound["bind_interface"] = phys_iface
@@ -2855,6 +3635,33 @@ def build_singbox_run_config(
         "server": "dns-direct",
     })
 
+    outbounds = [clean_outbound]
+    route_rules = [
+        {"action": "sniff"},
+        {"protocol": "dns", "action": "hijack-dns"},
+        {"ip_is_private": True, "outbound": "direct-local"},
+        {"domain_suffix": [".ir", "localhost", ".local", "local"], "outbound": "direct"},
+    ]
+    final_outbound = tag
+
+    if isinstance(chain_exit, dict) and isinstance(chain_exit.get("raw"), dict):
+        chain_ob = _clean_singbox_outbound_fields(chain_exit["raw"], "chain-exit")
+        chain_ob.pop("bind_interface", None)
+        chain_ob["detour"] = tag
+        outbounds.append(chain_ob)
+        chain_mode = str(chain_exit.get("mode") or "split").lower()
+        chain_domains = [str(d).strip() for d in (chain_exit.get("domains") or []) if str(d).strip()]
+        if chain_mode == "full":
+            final_outbound = "chain-exit"
+        elif chain_domains:
+            route_rules.append({"domain_suffix": chain_domains, "outbound": "chain-exit"})
+
+    outbounds.extend([
+        direct_ob,
+        {"type": "direct", "tag": "direct-local"},
+        {"type": "block", "tag": "block"},
+    ])
+
     return {
         "log": {"level": "warn"},
         "dns": {
@@ -2877,21 +3684,11 @@ def build_singbox_run_config(
                 "listen_port": proxy_port + 1,
             }
         ],
-        "outbounds": [
-            clean_outbound,
-            direct_ob,
-            {"type": "direct", "tag": "direct-local"},
-            {"type": "block", "tag": "block"},
-        ],
+        "outbounds": outbounds,
         "route": {
             "default_domain_resolver": "dns-direct",
-            "rules": [
-                {"action": "sniff"},
-                {"protocol": "dns", "action": "hijack-dns"},
-                {"ip_is_private": True, "outbound": "direct-local"},
-                {"domain_suffix": [".ir", "localhost", ".local", "local"], "outbound": "direct"},
-            ],
-            "final": tag,
+            "rules": route_rules,
+            "final": final_outbound,
             "auto_detect_interface": True,
         },
         "experimental": {
@@ -2902,6 +3699,17 @@ def build_singbox_run_config(
     }
 
 
+def _extract_xray_outbound_host(ob: dict) -> str:
+    settings = ob.get("settings") if isinstance(ob.get("settings"), dict) else {}
+    for key in ("vnext", "servers"):
+        items = settings.get(key)
+        if isinstance(items, list) and items and isinstance(items[0], dict):
+            addr = str(items[0].get("address") or "").strip()
+            if addr:
+                return addr
+    return ""
+
+
 def build_xray_config(
     outbound: dict,
     proxy_port: int,
@@ -2909,6 +3717,7 @@ def build_xray_config(
     allow_lan: bool = False,
     domain_strategy: str = "IPIfNonMatch",
     dns_hosts: Optional[Dict[str, str]] = None,
+    chain_exit: Optional[dict] = None,
 ) -> dict:
     """Build complete runnable Xray config with stats API, leak-free DNS, and internal network bypass."""
     listen_addr = "0.0.0.0" if allow_lan else "127.0.0.1"
@@ -2917,7 +3726,9 @@ def build_xray_config(
     _, phys_iface = get_physical_interface()
     active_hosts = get_active_dns_hosts_map() if dns_hosts is None else dict(dns_hosts)
 
-    outbound_copy = dict(outbound)
+    outbound_copy = copy.deepcopy(outbound)
+    primary_tag = outbound_copy.get("tag") or "proxy"
+    outbound_copy["tag"] = primary_tag
     if phys_iface and not is_ssh:
         stream_settings = dict(outbound_copy.get("streamSettings") or {})
         sockopt = dict(stream_settings.get("sockopt") or {})
@@ -2928,7 +3739,7 @@ def build_xray_config(
     if active_hosts and not outbound_copy.get("targetStrategy"):
         # DNS host overrides need Xray to resolve domains locally via `dns.hosts`
         # before dialing the outbound. Plain SSH tunnels keep AsIs so the exit
-        # node resolves domains directly without Xray DoH context-deadline stalls.
+        # node resolves domains directly without Xray local DNS round-trips.
         outbound_copy["targetStrategy"] = "UseIPv4"
 
     direct_ob = {"tag": "direct", "protocol": "freedom"}
@@ -2969,6 +3780,51 @@ def build_xray_config(
             "outboundTag": "direct-local",
         })
 
+    outbounds = [outbound_copy]
+    if isinstance(chain_exit, dict) and isinstance(chain_exit.get("outbound"), dict):
+        chain_ob = copy.deepcopy(chain_exit["outbound"])
+        chain_ob["tag"] = "chain-exit"
+        chain_ob.pop("targetStrategy", None)
+        c_stream = dict(chain_ob.get("streamSettings") or {})
+        c_sockopt = dict(c_stream.get("sockopt") or {})
+        c_sockopt.pop("interface", None)
+        c_sockopt["dialerProxy"] = primary_tag
+        c_stream["sockopt"] = c_sockopt
+        chain_ob["streamSettings"] = c_stream
+        outbounds.append(chain_ob)
+
+        chain_mode = str(chain_exit.get("mode") or "split").lower()
+        chain_domains = [str(d).strip() for d in (chain_exit.get("domains") or []) if str(d).strip()]
+        if chain_mode == "full":
+            exit_host = _extract_xray_outbound_host(chain_ob)
+            if exit_host and not _is_ip_literal(exit_host):
+                routing_rules.append({
+                    "type": "field",
+                    "domain": [f"full:{exit_host}"],
+                    "outboundTag": primary_tag,
+                })
+            routing_rules.append({
+                "type": "field",
+                "network": "tcp,udp",
+                "outboundTag": "chain-exit",
+            })
+        elif chain_domains:
+            routing_rules.append({
+                "type": "field",
+                "domain": [f"domain:{d}" for d in chain_domains],
+                "outboundTag": "chain-exit",
+            })
+
+    outbounds.extend([direct_ob, direct_local_ob])
+
+    # SSH -D tunnels recycle idle HTTP/2 streams (connIdle: 60), so plain TCP DNS
+    # avoids DoH h2 ClientConn stalls; non-SSH nodes keep DoH.
+    remote_dns_servers = (
+        ["tcp://1.1.1.1", "tcp://8.8.8.8"]
+        if is_ssh
+        else ["https://1.1.1.1/dns-query", "https://8.8.8.8/dns-query"]
+    )
+
     return {
         "log": {"loglevel": "warning"},
         "api": {
@@ -3005,8 +3861,7 @@ def build_xray_config(
                     "domains": ["domain:.ir", "localhost"],
                     "skipFallback": True,
                 },
-                "https://1.1.1.1/dns-query",
-                "https://8.8.8.8/dns-query",
+                *remote_dns_servers,
             ]
         },
         "inbounds": [
@@ -3033,11 +3888,7 @@ def build_xray_config(
                 "settings": {"address": "127.0.0.1"},
             },
         ],
-        "outbounds": [
-            outbound_copy,
-            direct_ob,
-            direct_local_ob,
-        ],
+        "outbounds": outbounds,
         "routing": {
             "domainStrategy": strategy,
             "rules": routing_rules,
@@ -3636,7 +4487,28 @@ class ProxyManager:
         self._path_healthy = True
         self._path_check_running = False
 
+        # Live multi-hop Proxy Chain runtime status & auto-failover state
+        self._last_chain_check = 0.0
+        self._chain_fail_streak = 0
+        self._chain_check_running = False
+        self._last_chain_failover = 0.0
+        self._active_chain_info = {
+            "active": False,
+            "mode": "split",
+            "exit_node_id": "",
+            "exit_node_tag": "",
+            "domain_count": 0,
+            "auto_failover": False,
+            "fallback_count": 0,
+            "last_failover": "",
+            "warning": "",
+        }
+
         self._check_existing()
+
+    def get_proxy_chain_runtime(self) -> dict:
+        with self._lock:
+            return dict(self._active_chain_info)
 
     def _reset_local_state(self):
         self.proc = None
@@ -3660,6 +4532,19 @@ class ProxyManager:
         self._last_path_check = 0.0
         self._path_fail_streak = 0
         self._path_healthy = True
+        self._last_chain_check = 0.0
+        self._chain_fail_streak = 0
+        self._active_chain_info = {
+            "active": False,
+            "mode": "split",
+            "exit_node_id": "",
+            "exit_node_tag": "",
+            "domain_count": 0,
+            "auto_failover": False,
+            "fallback_count": 0,
+            "last_failover": "",
+            "warning": "",
+        }
 
     def reset_session_counters(self):
         """Synchronize in-memory counters after DB traffic stats are cleared."""
@@ -3795,6 +4680,8 @@ class ProxyManager:
                 self.core_name = state.get("core", "active")
                 self.allow_lan = state.get("allow_lan", False)
                 self.current_session_id = state.get("session_id")
+                if isinstance(state.get("proxy_chain"), dict):
+                    self._active_chain_info = dict(state["proxy_chain"])
                 self._last_path_check = time.time()
                 tag = self.active_node.get("tag", "proxy") if self.active_node else "proxy"
                 self.status_msg = f"Connected to {tag}"
@@ -4000,6 +4887,101 @@ class ProxyManager:
             self.stop(silent=True, unexpected=True)
             self._trigger_auto_reconnect(node, reason, restore_tun=was_tun)
 
+    def failover_chain_exit(self, reason: str = "Manual failover") -> Tuple[bool, str, Optional[dict]]:
+        """Switch the active 2nd-hop Proxy Chain exit node to a working backup from fallback_exit_ids."""
+        with self._lock:
+            if not self.connected or not self.active_node:
+                return False, "Connect to a primary server first.", None
+            chain_cfg = load_proxy_chain_config()
+            if not chain_cfg.get("enabled"):
+                return False, "Proxy Chain is not enabled.", None
+            fallbacks = list(chain_cfg.get("fallback_exit_ids") or [])
+            if not fallbacks:
+                return False, "No backup exit nodes configured. Run 'Auto-Find Clean Exit' first.", None
+            active_node = self._hydrate_node(dict(self.active_node)) or dict(self.active_node)
+            base_port = int(self.proxy_port)
+            old_id = str(chain_cfg.get("exit_node_id") or "")
+            old_tag = str(chain_cfg.get("exit_node_tag") or old_id or "Exit")
+
+        next_node = select_working_fallback_exit(
+            active_node,
+            base_port,
+            fallbacks,
+            current_exit_id=old_id,
+        )
+        if not next_node:
+            return False, "No reachable backup exit node found.", None
+
+        next_id = next_node.get("id") or get_node_identity(next_node)
+        next_tag = str(next_node.get("tag") or next_node.get("server") or next_id)
+
+        with self._lock:
+            if not self.connected or self._manual_stop or not self.active_node:
+                return False, "Primary connection stopped before failover completed.", None
+            new_fallbacks = [fid for fid in fallbacks if fid != next_id]
+            if old_id and old_id != next_id and old_id not in new_fallbacks:
+                new_fallbacks.append(old_id)
+            saved = save_proxy_chain_config({
+                "exit_node_id": next_id,
+                "exit_node_tag": next_tag,
+                "fallback_exit_ids": new_fallbacks[:10],
+            })
+            self._last_chain_failover = time.time()
+            self._chain_fail_streak = 0
+            failover_note = f"Switched to {next_tag} ({time.strftime('%H:%M')})"
+            self._active_chain_info["last_failover"] = failover_note
+            self._append_log(f"Proxy Chain failover ({reason}): {old_tag} -> {next_tag}")
+            reloaded = bool(self.start(active_node))
+            if reloaded:
+                self._active_chain_info["last_failover"] = failover_note
+            return (
+                reloaded,
+                f"Switched exit node to {next_tag}" if reloaded else f"Saved {next_tag}, but core reload failed.",
+                saved,
+            )
+
+    def _run_chain_health_check(self):
+        """Monitor active Proxy Chain exit reachability and auto-failover when unhealthy."""
+        with self._lock:
+            if (
+                not self.connected
+                or self._manual_stop
+                or self._reconnecting
+                or not self._path_healthy
+                or not self._active_chain_info.get("active")
+            ):
+                return
+            chain_cfg = load_proxy_chain_config()
+            if not chain_cfg.get("auto_failover") or not chain_cfg.get("fallback_exit_ids"):
+                return
+            now = time.time()
+            if (now - self._last_chain_check) < CHAIN_HEALTH_INTERVAL_SEC:
+                return
+            self._last_chain_check = now
+            http_port = int(self.proxy_port) + 1
+
+        ok = probe_active_chain_exit(http_port, chain_cfg, timeout=5.0)
+
+        should_failover = False
+        with self._lock:
+            if not self.connected or self._manual_stop or self._reconnecting:
+                return
+            if ok:
+                self._chain_fail_streak = 0
+                return
+            self._chain_fail_streak += 1
+            self._append_log(
+                f"Proxy Chain exit probe failed (streak={self._chain_fail_streak}/{CHAIN_FAILOVER_THRESHOLD})"
+            )
+            if self._chain_fail_streak < CHAIN_FAILOVER_THRESHOLD:
+                return
+            if (time.time() - self._last_chain_failover) < CHAIN_FAILOVER_COOLDOWN_SEC:
+                return
+            should_failover = True
+
+        if should_failover:
+            self.failover_chain_exit(reason="Exit node unresponsive")
+
     def _validate_node_before_stop(self, node: dict) -> Tuple[bool, Optional[dict], str]:
         """Validate binaries and generated config BEFORE stopping an existing active tunnel.
 
@@ -4025,6 +5007,48 @@ class ProxyManager:
         )
 
         active_hosts = get_active_dns_hosts_map()
+        chain_cfg = load_proxy_chain_config()
+        chain_exit_xray = None
+        chain_exit_sb = None
+        pending_chain_info = {
+            "active": False,
+            "mode": chain_cfg.get("mode", "split"),
+            "exit_node_id": chain_cfg.get("exit_node_id", ""),
+            "exit_node_tag": chain_cfg.get("exit_node_tag", ""),
+            "domain_count": len(chain_cfg.get("domains") or []),
+            "auto_failover": bool(chain_cfg.get("auto_failover", False)),
+            "fallback_count": len(chain_cfg.get("fallback_exit_ids") or []),
+            "last_failover": str((self._active_chain_info or {}).get("last_failover") or ""),
+            "warning": "",
+        }
+        if chain_cfg.get("enabled"):
+            exit_node = resolve_chain_exit_node(chain_cfg)
+            ok_chain, chain_reason = check_chain_compatibility(node, exit_node)
+            if ok_chain and exit_node:
+                exit_raw = exit_node.get("raw") or exit_node
+                exit_id = exit_node.get("id") or get_node_identity(exit_node)
+                exit_tag = exit_node.get("tag") or exit_raw.get("tag") or exit_node.get("server") or ""
+                pending_chain_info.update({
+                    "active": True,
+                    "exit_node_id": exit_id,
+                    "exit_node_tag": exit_tag,
+                    "warning": "",
+                })
+                if use_singbox:
+                    chain_exit_sb = {
+                        "raw": exit_raw,
+                        "mode": chain_cfg.get("mode", "split"),
+                        "domains": list(chain_cfg.get("domains") or []),
+                    }
+                else:
+                    chain_exit_xray = {
+                        "outbound": singbox_to_xray_outbound(exit_raw),
+                        "mode": chain_cfg.get("mode", "split"),
+                        "domains": list(chain_cfg.get("domains") or []),
+                    }
+            else:
+                pending_chain_info["warning"] = chain_reason
+                self._append_log(f"Proxy Chain bypassed for {node.get('tag', 'node')}: {chain_reason}")
 
         if node_type == "ssh":
             ssh_host = node.get("server", "")
@@ -4047,15 +5071,42 @@ class ProxyManager:
                 "settings": {"servers": [{"address": "127.0.0.1", "port": internal_socks_port}]},
             }
             config_dict = build_xray_config(
-                xray_ob, self.proxy_port, self.api_port, allow_lan=self.allow_lan, dns_hosts=active_hosts
+                xray_ob,
+                self.proxy_port,
+                self.api_port,
+                allow_lan=self.allow_lan,
+                dns_hosts=active_hosts,
+                chain_exit=chain_exit_xray,
             )
+            if chain_exit_xray is not None:
+                os.makedirs(RUNTIME_DIR, exist_ok=True)
+                fd, tmp_cfg = tempfile.mkstemp(dir=RUNTIME_DIR, prefix=".xhm_check_", suffix=".json")
+                try:
+                    with os.fdopen(fd, "w", encoding="utf-8") as f:
+                        json.dump(config_dict, f, indent=2, ensure_ascii=False)
+                    chk = subprocess.run([XRAY_BIN, "run", "-test", "-c", tmp_cfg], capture_output=True, text=True)
+                    if chk.returncode != 0:
+                        raw_err = (chk.stderr or chk.stdout or "").strip()
+                        err_line = raw_err.splitlines()[-1] if raw_err else "Validation failed"
+                        return False, None, f"Proxy Chain config error: {err_line[:80]}"
+                finally:
+                    try:
+                        os.remove(tmp_cfg)
+                    except OSError:
+                        pass
+            self._pending_chain_info = pending_chain_info
             return True, config_dict, ""
 
         if use_singbox:
             if not (os.path.exists(SING_BOX_BIN) and os.access(SING_BOX_BIN, os.X_OK)):
                 return False, None, f"❌ sing-box binary not found at {SING_BOX_BIN}"
             singbox_cfg = build_singbox_run_config(
-                raw_node, self.proxy_port, self.api_port, allow_lan=self.allow_lan, dns_hosts=active_hosts
+                raw_node,
+                self.proxy_port,
+                self.api_port,
+                allow_lan=self.allow_lan,
+                dns_hosts=active_hosts,
+                chain_exit=chain_exit_sb,
             )
             os.makedirs(RUNTIME_DIR, exist_ok=True)
             fd, tmp_cfg = tempfile.mkstemp(dir=RUNTIME_DIR, prefix=".xhm_check_", suffix=".json")
@@ -4072,13 +5123,19 @@ class ProxyManager:
                     os.remove(tmp_cfg)
                 except OSError:
                     pass
+            self._pending_chain_info = pending_chain_info
             return True, singbox_cfg, ""
 
         if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
             return False, None, f"❌ Xray binary not found at {XRAY_BIN}"
         xray_ob = singbox_to_xray_outbound(raw_node)
         config_dict = build_xray_config(
-            xray_ob, self.proxy_port, self.api_port, allow_lan=self.allow_lan, dns_hosts=active_hosts
+            xray_ob,
+            self.proxy_port,
+            self.api_port,
+            allow_lan=self.allow_lan,
+            dns_hosts=active_hosts,
+            chain_exit=chain_exit_xray,
         )
         os.makedirs(RUNTIME_DIR, exist_ok=True)
         fd, tmp_cfg = tempfile.mkstemp(dir=RUNTIME_DIR, prefix=".xhm_check_", suffix=".json")
@@ -4095,6 +5152,7 @@ class ProxyManager:
                 os.remove(tmp_cfg)
             except OSError:
                 pass
+        self._pending_chain_info = pending_chain_info
         return True, config_dict, ""
 
     def start(self, node: dict, _from_reconnect: bool = False, _restore_tun: Optional[bool] = None) -> bool:
@@ -4379,6 +5437,11 @@ class ProxyManager:
         self._last_path_check = time.time()
         self._path_fail_streak = 0
         self._path_healthy = True
+        self._last_chain_check = time.time()
+        self._chain_fail_streak = 0
+        pending_chain = getattr(self, "_pending_chain_info", None)
+        if isinstance(pending_chain, dict):
+            self._active_chain_info = dict(pending_chain)
         self.current_session_id = TrafficTracker.start_session(node)
         self.status_msg = f"🟢 Connected to {node['tag']}"
 
@@ -4407,6 +5470,7 @@ class ProxyManager:
             "session_id": self.current_session_id,
             "system_proxy": system_proxy,
             "allow_lan": self.allow_lan,
+            "proxy_chain": dict(self._active_chain_info),
         }
         _atomic_write_json(STATE_FILE, state_data)
 
@@ -4514,6 +5578,20 @@ class ProxyManager:
             if need_path_check:
                 self._path_check_running = True
 
+            need_chain_check = (
+                self.connected
+                and (not self._manual_stop)
+                and (not self._reconnecting)
+                and self._path_healthy
+                and bool(self._active_chain_info.get("active"))
+                and bool(self._active_chain_info.get("auto_failover"))
+                and int(self._active_chain_info.get("fallback_count") or 0) > 0
+                and (not self._chain_check_running)
+                and ((now - self._last_chain_check) >= CHAIN_HEALTH_INTERVAL_SEC)
+            )
+            if need_chain_check:
+                self._chain_check_running = True
+
             if self.connected:
                 down, up = self._record_live_counters()
 
@@ -4542,6 +5620,17 @@ class ProxyManager:
                     self._path_check_running = False
 
             threading.Thread(target=_bg_health_check, daemon=True).start()
+
+        if need_chain_check:
+            def _bg_chain_check():
+                try:
+                    self._run_chain_health_check()
+                except Exception:
+                    pass
+                finally:
+                    self._chain_check_running = False
+
+            threading.Thread(target=_bg_chain_check, daemon=True).start()
 
         return {
             "down_speed_fmt": format_speed(self.down_speed),

@@ -40,10 +40,12 @@ Connect to your servers, enable system proxy, or route **all system traffic** th
 
 ### Features
 - **Multi-protocol:** VLESS, VMess, Trojan, Shadowsocks, SOCKS, SSH (`ssh://`, `npvt-ssh://`)
-- **Desktop GUI** (`xhm-gui`) and **Terminal UI / CLI** (`xhm`)
+- **Desktop GUI** (`xhm-gui`) and **Terminal UI / CLI** (`xhm`) — multilingual **English · فارسی (RTL) · Русский · 中文** web interface with country flag picker
+- **Separated Server Tabs & Bulk Cleanup:** Dedicated **My Servers** vs **Community (Free)** tabs plus selective multi-delete (`Select Dead` / bulk delete)
 - **GNOME system proxy** with sensible bypasses for LAN / localhost
 - **Full-system TUN Mode** (`xhm-tun`) — passwordless after install
-- **Live traffic** speeds + totals, ping tests, analytics, subscriptions, QR share
+- **Multi-Hop Proxy Chain (Split / Full) + Auto-Failover & Clean Exit Scanner:** Keep your fast primary server while routing restricted services (Gemini, ChatGPT, Claude, or custom domains) through a 2nd-hop Exit Node (`dialerProxy` / `detour`), test Google Region (`Country version`), auto-scan your nodes for clean exits with automatic backup failover, and optionally import public community node lists with clear security notices
+- **Live traffic** speeds + totals, **progressive live ping** (displays each server's latency immediately as tested), analytics, subscriptions, QR share
 
 ### Requirements
 Ubuntu/Debian, Fedora, Arch, or openSUSE.  
@@ -80,6 +82,11 @@ xhm               # Terminal UI / interactive menu
 xhm status
 xhm tun on
 xhm tun off
+xhm chain status   # Inspect Multi-Hop Proxy Chain
+xhm chain on       # Enable saved Proxy Chain
+xhm chain off      # Disable Proxy Chain
+xhm chain scan     # Auto-find clean 2nd-hop Exit Nodes for Google/Gemini
+xhm chain failover # Switch to the best working backup exit node
 xhm update --check
 xhm update        # Pull latest clean Git updates & sync local files
 ```
@@ -99,11 +106,13 @@ xhm update        # Pull latest clean Git updates & sync local files
 
 ### امکانات
 - پشتیبانی از **VLESS / VMess / Trojan / Shadowsocks / SOCKS / SSH**
-- GUI دسکتاپ (`xhm-gui`) و منوی ترمینال (`xhm`)
+- **GUI دسکتاپ چندزبانه با پرچم کشورها** (**فارسی راست‌به‌چپ · English · Русский · 中文**) (`xhm-gui`) و منوی ترمینال (`xhm`)
+- **تفکیک سرورهای شخصی و رایگان عمومی + حذف انتخابی و گروهی:** تب‌های جداگانه `My Servers` / `Community (Free)` و انتخاب گروهی برای پاک کردن سرورهای قطع‌شده یا اضافه
 - پروکسی سیستم GNOME
 - **TUN سراسری** (`xhm-tun`) — بعد از نصب بدون پسورد تکراری
+- **اتصال زنجیره‌ای دوپله‌ای (Proxy Chain) + اسکنر خروجی تمیز و Failover خودکار:** حفظ سرور اصلی پرسرعت و عبور دادن دامنه‌های خاص (مثل Gemini، ChatGPT، Claude یا دامنه‌های دلخواه) یا کل ترافیک از یک سرور دوم، همراه با تست منطقه گوگل، اسکن خودکار نودهای سالم، جایگزینی خودکار در صورت قطع شدن سرور دوم و دسترسی اختیاری به لیست‌های عمومی گیت‌هاب (با هشدار امنیتی شفاف)
 - تشخیص خودکار نسخه جدید از گیت در رابط گرافیکی و CLI (`xhm update`)
-- سرعت لحظه‌ای، پینگ، آنالیتیکس، سابسکریپشن، QR
+- سرعت لحظه‌ای، **پینگ زنده و آنی** (نمایش فوری نتیجه پینگ هر سرور هم‌زمان با تست)، آنالیتیکس، سابسکریپشن، QR
 
 ### نصب
 
@@ -129,6 +138,9 @@ xhm               # منوی ترمینال
 xhm status
 xhm tun on
 xhm tun off
+xhm chain status   # وضعیت اتصال زنجیره‌ای (Proxy Chain)
+xhm chain scan     # پیدا کردن خودکار سرور دوم تمیز برای گوگل/جمینی
+xhm chain failover # سوییچ فوری به سرور پشتیبان سالم بعدی
 xhm update --check
 xhm update        # دریافت و اعمال امن آخرین نسخه از گیت
 ```

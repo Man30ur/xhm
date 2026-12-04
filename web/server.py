@@ -213,6 +213,8 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 "lan_ip": xhm_core.get_physical_interface_ip(),
                 "path_healthy": bool(getattr(manager, "_path_healthy", True)),
                 "dns_hosts": xhm_core.load_dns_hosts_config(),
+                "proxy_chain": xhm_core.load_proxy_chain_config(),
+                "proxy_chain_runtime": manager.get_proxy_chain_runtime(),
             }
             self.send_json(data, send_body=send_body)
             return
@@ -252,9 +254,34 @@ class XhmApiHandler(BaseHTTPRequestHandler):
             self.send_json(subs, send_body=send_body)
             return
 
+        elif parsed_path == "/api/community-subscriptions":
+            saved_urls = {
+                str(s.get("url") or "").strip()
+                for s in xhm_core.CustomConfigStore.load_subscriptions()
+                if isinstance(s, dict)
+            }
+            sources = [
+                {**src, "added": src["url"] in saved_urls}
+                for src in xhm_core.COMMUNITY_SUBSCRIPTION_SOURCES
+            ]
+            self.send_json({
+                "security_notice": xhm_core.COMMUNITY_SUBSCRIPTION_SECURITY_NOTICE,
+                "sources": sources,
+            }, send_body=send_body)
+            return
+
         elif parsed_path == "/api/dns-hosts":
             cfg = xhm_core.load_dns_hosts_config()
             self.send_json(cfg, send_body=send_body)
+            return
+
+        elif parsed_path == "/api/proxy-chain":
+            data = {
+                "config": xhm_core.load_proxy_chain_config(),
+                "runtime": manager.get_proxy_chain_runtime(),
+                "presets": xhm_core.PROXY_CHAIN_PRESETS,
+            }
+            self.send_json(data, send_body=send_body)
             return
 
         elif parsed_path == "/api/version":
@@ -324,6 +351,8 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 self._send_cors_headers()
                 if ext.lower() in (".png", ".svg", ".ico", ".webp"):
                     self.send_header("Cache-Control", "public, max-age=86400")
+                elif ext.lower() == ".html":
+                    self.send_header("Cache-Control", "no-store")
                 self.end_headers()
                 if send_body:
                     self.wfile.write(content)
@@ -513,6 +542,143 @@ class XhmApiHandler(BaseHTTPRequestHandler):
             })
             return
 
+        elif parsed_path == "/api/proxy-chain":
+            if not isinstance(req_data, dict):
+                self.send_json({"success": False, "error": "Invalid JSON object"}, status=400)
+                return
+            with manager_lock:
+                prev_cfg = xhm_core.load_proxy_chain_config()
+                merged_preview = {
+                    "enabled": bool(req_data.get("enabled", prev_cfg.get("enabled", False))),
+                    "mode": req_data.get("mode", prev_cfg.get("mode", "split")),
+                    "exit_node_id": req_data.get("exit_node_id", prev_cfg.get("exit_node_id", "")),
+                    "exit_node_tag": req_data.get("exit_node_tag", prev_cfg.get("exit_node_tag", "")),
+                    "domains": req_data["domains"] if "domains" in req_data else prev_cfg.get("domains", []),
+                    "auto_failover": bool(req_data.get("auto_failover", prev_cfg.get("auto_failover", False))),
+                    "fallback_exit_ids": (
+                        req_data["fallback_exit_ids"]
+                        if "fallback_exit_ids" in req_data
+                        else prev_cfg.get("fallback_exit_ids", [])
+                    ),
+                }
+                try:
+                    candidate = xhm_core.normalize_proxy_chain_config(merged_preview)
+                except ValueError as e:
+                    self.send_json({"success": False, "error": str(e)}, status=400)
+                    return
+
+                if candidate.get("enabled"):
+                    exit_node = xhm_core.resolve_chain_exit_node(candidate)
+                    ok_compat, compat_err = xhm_core.check_chain_compatibility(
+                        manager.active_node if manager.connected else None,
+                        exit_node,
+                    )
+                    if not ok_compat:
+                        self.send_json({"success": False, "error": compat_err}, status=400)
+                        return
+                    if exit_node and not candidate.get("exit_node_tag"):
+                        req_data = dict(req_data)
+                        req_data["exit_node_tag"] = exit_node.get("tag") or exit_node.get("server") or ""
+
+                try:
+                    saved = xhm_core.save_proxy_chain_config(req_data)
+                except ValueError as e:
+                    self.send_json({"success": False, "error": str(e)}, status=400)
+                    return
+
+                reloaded = False
+                if saved != prev_cfg and (saved.get("enabled") or prev_cfg.get("enabled")):
+                    if manager.connected and manager.active_node:
+                        reloaded = bool(manager.start(manager.active_node))
+
+            self.send_json({
+                "success": True,
+                "proxy_chain": saved,
+                "runtime": manager.get_proxy_chain_runtime(),
+                "reloaded": reloaded,
+            })
+            return
+
+        elif parsed_path == "/api/proxy-chain/test":
+            if not isinstance(req_data, dict):
+                req_data = {}
+            with manager_lock:
+                if not manager.connected:
+                    self.send_json({"success": False, "error": "Connect to a primary server first to test the chain."}, status=400)
+                    return
+                active_node = dict(manager.active_node) if manager.active_node else None
+                base_port = int(manager.proxy_port)
+            exit_id = str(req_data.get("exit_node_id") or "").strip()
+            cfg = xhm_core.load_proxy_chain_config()
+            if not exit_id:
+                exit_id = str(cfg.get("exit_node_id") or "").strip()
+            exit_node = xhm_core.resolve_chain_exit_node({"exit_node_id": exit_id, "exit_node_tag": cfg.get("exit_node_tag", "")})
+            ok_compat, compat_err = xhm_core.check_chain_compatibility(active_node, exit_node)
+            if not ok_compat:
+                self.send_json({"success": False, "error": compat_err}, status=400)
+                return
+            try:
+                result = xhm_core.test_chain_exit_node(exit_node, base_port)
+                self.send_json({"success": True, "result": result})
+            except Exception as e:
+                self.send_json({"success": False, "error": str(e)}, status=500)
+            return
+
+        elif parsed_path == "/api/proxy-chain/scan":
+            if not isinstance(req_data, dict):
+                req_data = {}
+            try:
+                max_cand = max(1, min(int(req_data.get("max_candidates", 16) or 16), 30))
+            except (TypeError, ValueError):
+                max_cand = 16
+            with manager_lock:
+                if not manager.connected:
+                    self.send_json({"success": False, "error": "Connect to a primary server first to scan exit nodes."}, status=400)
+                    return
+                active_node = dict(manager.active_node) if manager.active_node else None
+                base_port = int(manager.proxy_port)
+            try:
+                scan_res = xhm_core.scan_clean_exit_nodes(active_node, base_port, max_candidates=max_cand)
+                self.send_json({"success": True, **scan_res})
+            except Exception as e:
+                self.send_json({"success": False, "error": str(e)}, status=500)
+            return
+
+        elif parsed_path == "/api/proxy-chain/failover":
+            ok, msg, saved = manager.failover_chain_exit(reason="Manual failover")
+            self.send_json({
+                "success": ok,
+                "message": msg,
+                "proxy_chain": saved or xhm_core.load_proxy_chain_config(),
+                "runtime": manager.get_proxy_chain_runtime(),
+            }, status=200 if ok else 400)
+            return
+
+        elif parsed_path == "/api/community-subscriptions/import":
+            source_id = str((req_data or {}).get("source_id") or "").strip()
+            src = next((s for s in xhm_core.COMMUNITY_SUBSCRIPTION_SOURCES if s["id"] == source_id), None)
+            if not src:
+                self.send_json({"success": False, "error": "Unknown community subscription source."}, status=400)
+                return
+            with manager_lock:
+                proxy_http = (int(manager.proxy_port) + 1) if manager.connected else None
+            try:
+                if proxy_http:
+                    count, msg = xhm_core.CustomConfigStore.add_subscription(
+                        src["url"], name=src["name"], http_proxy_port=proxy_http
+                    )
+                else:
+                    count, msg = xhm_core.CustomConfigStore.add_subscription(src["url"], name=src["name"])
+                self.send_json({
+                    "success": count > 0,
+                    "count": count,
+                    "message": msg,
+                    "source_id": src["id"],
+                }, status=200 if count > 0 else 400)
+            except Exception as e:
+                self.send_json({"success": False, "error": str(e)}, status=400)
+            return
+
         elif parsed_path == "/api/terminal-proxy-command":
             port = manager.proxy_port
             http_p = port + 1
@@ -566,6 +732,8 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 self.send_json({"count": 0, "message": "Input text is empty"}, status=400)
                 return
 
+            with manager_lock:
+                proxy_http = (int(manager.proxy_port) + 1) if manager.connected else None
             lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
             added_count = 0
             err_msg = ""
@@ -573,7 +741,10 @@ class XhmApiHandler(BaseHTTPRequestHandler):
             for line in lines:
                 if line.startswith("http://") or line.startswith("https://"):
                     try:
-                        c, msg = xhm_core.CustomConfigStore.add_subscription(line, name=name)
+                        if proxy_http:
+                            c, msg = xhm_core.CustomConfigStore.add_subscription(line, name=name, http_proxy_port=proxy_http)
+                        else:
+                            c, msg = xhm_core.CustomConfigStore.add_subscription(line, name=name)
                         added_count += c
                         last_msg = msg
                     except Exception as e:
@@ -607,6 +778,20 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 self.send_json({"success": res})
             else:
                 self.send_json({"success": False}, status=400)
+            return
+
+        elif parsed_path == "/api/delete-configs-bulk":
+            raw_ids = req_data.get("ids")
+            if not isinstance(raw_ids, list):
+                self.send_json({"success": False, "error": "Provide a non-empty list of node IDs."}, status=400)
+                return
+            ids = [str(x).strip() for x in raw_ids if str(x).strip()]
+            if not ids:
+                self.send_json({"success": False, "error": "Provide a non-empty list of node IDs."}, status=400)
+                return
+            with manager_lock:
+                deleted = xhm_core.CustomConfigStore.delete_nodes_bulk(ids)
+            self.send_json({"success": deleted > 0, "deleted": deleted})
             return
 
         elif parsed_path == "/api/clear-logs":
@@ -646,6 +831,10 @@ class XhmApiHandler(BaseHTTPRequestHandler):
 
         elif parsed_path == "/api/update-subscriptions":
             with manager_lock:
+                proxy_http = (int(manager.proxy_port) + 1) if manager.connected else None
+            if proxy_http:
+                count, msg = xhm_core.CustomConfigStore.update_all_subscriptions(http_proxy_port=proxy_http)
+            else:
                 count, msg = xhm_core.CustomConfigStore.update_all_subscriptions()
             self.send_json({"count": count, "message": msg})
             return
