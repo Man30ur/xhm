@@ -16,8 +16,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 _LOCAL_REPO_LIB = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 _USER_LIB = os.path.expanduser("~/.local/lib")
-for _lib_dir in (_LOCAL_REPO_LIB, _USER_LIB):
-    if os.path.isdir(_lib_dir) and _lib_dir not in sys.path:
+_WIN_LIB = os.path.join(os.environ.get("LOCALAPPDATA") or "", "xhm", "lib")
+for _lib_dir in (_LOCAL_REPO_LIB, _USER_LIB, _WIN_LIB):
+    if _lib_dir and os.path.isdir(_lib_dir) and _lib_dir not in sys.path:
         sys.path.append(_lib_dir)
 import xhm_core
 
@@ -212,6 +213,7 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 # Real Wi-Fi/LAN address phones must use (0.0.0.0 is bind-only).
                 "lan_ip": xhm_core.get_physical_interface_ip(),
                 "path_healthy": bool(getattr(manager, "_path_healthy", True)),
+                "platform": "windows" if xhm_core.IS_WINDOWS else "linux",
                 "dns_hosts": xhm_core.load_dns_hosts_config(),
                 "proxy_chain": xhm_core.load_proxy_chain_config(),
                 "proxy_chain_runtime": manager.get_proxy_chain_runtime(),
@@ -228,7 +230,7 @@ class XhmApiHandler(BaseHTTPRequestHandler):
             query = urllib.parse.parse_qs(parsed.query)
             source = (query.get("source", ["core"])[0] or "core").lower()
             if source == "tun":
-                alt_tun = f"{xhm_core.TUN_LOG_FILE}.{os.getuid()}"
+                alt_tun = f"{xhm_core.TUN_LOG_FILE}.{xhm_core._uid_suffix()}"
                 log_file = alt_tun if (os.path.exists(alt_tun) and (not os.path.exists(xhm_core.TUN_LOG_FILE) or os.path.getmtime(alt_tun) >= os.path.getmtime(xhm_core.TUN_LOG_FILE))) else xhm_core.TUN_LOG_FILE
                 empty_msg = "No TUN log records yet. Toggle TUN Mode to view sing-box TUN output."
             else:
@@ -684,9 +686,19 @@ class XhmApiHandler(BaseHTTPRequestHandler):
             http_p = port + 1
             try:
                 xhm_core._write_proxy_env_script(manager.connected, port, http_p)
-                cmd = f'. {shlex.quote(xhm_core.ENV_SCRIPT_FILE)}'
+                if xhm_core.IS_WINDOWS:
+                    cmd = f'. "{xhm_core.ENV_SCRIPT_FILE}"'
+                else:
+                    cmd = f'. {shlex.quote(xhm_core.ENV_SCRIPT_FILE)}'
             except Exception:
-                cmd = f'export http_proxy="http://127.0.0.1:{http_p}" https_proxy="http://127.0.0.1:{http_p}" all_proxy="socks5://127.0.0.1:{port}"'
+                if xhm_core.IS_WINDOWS:
+                    cmd = (
+                        f'$env:HTTP_PROXY="http://127.0.0.1:{http_p}"; '
+                        f'$env:HTTPS_PROXY="http://127.0.0.1:{http_p}"; '
+                        f'$env:ALL_PROXY="socks5://127.0.0.1:{port}"'
+                    )
+                else:
+                    cmd = f'export http_proxy="http://127.0.0.1:{http_p}" https_proxy="http://127.0.0.1:{http_p}" all_proxy="socks5://127.0.0.1:{port}"'
             self.send_json({"command": cmd, "script_path": xhm_core.ENV_SCRIPT_FILE})
             return
 
@@ -797,7 +809,7 @@ class XhmApiHandler(BaseHTTPRequestHandler):
         elif parsed_path == "/api/clear-logs":
             source = str(req_data.get("source") or "core").lower()
             if source == "tun":
-                targets = [xhm_core.TUN_LOG_FILE, f"{xhm_core.TUN_LOG_FILE}.{os.getuid()}"]
+                targets = [xhm_core.TUN_LOG_FILE, f"{xhm_core.TUN_LOG_FILE}.{xhm_core._uid_suffix()}"]
             else:
                 targets = [xhm_core.LOG_FILE]
             try:

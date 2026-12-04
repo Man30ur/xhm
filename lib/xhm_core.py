@@ -28,17 +28,77 @@ import hashlib
 import threading
 import ipaddress
 import tempfile
-import resource
+try:
+    import resource
+except ImportError:  # Windows has no POSIX resource module
+    resource = None
 import copy
 import concurrent.futures
 from typing import Optional, List, Dict, Tuple
 
+IS_WINDOWS = os.name == "nt"
+_WIN_MOD = None
+
+
+def _get_win():
+    """Lazily load Windows OS helper module so imports work identically on Linux & Windows."""
+    global _WIN_MOD
+    if _WIN_MOD is None:
+        lib_dir = os.path.dirname(os.path.abspath(__file__))
+        if lib_dir not in sys.path:
+            sys.path.append(lib_dir)
+        import xhm_win  # type: ignore
+
+        _WIN_MOD = xhm_win
+    return _WIN_MOD
+
+
+def _uid_suffix() -> str:
+    """Return user suffix for permission-fallback temp paths (POSIX uid or 'win')."""
+    if IS_WINDOWS:
+        return "win"
+    return str(os.getuid())
+
+
+def _is_executable(path: str) -> bool:
+    """Return True if path exists and is runnable on the current OS."""
+    if not path or not os.path.isfile(path):
+        return False
+    if IS_WINDOWS:
+        return True
+    return os.access(path, os.X_OK)
+
+
+def _popen_bg_kwargs(raise_nofile: bool = True) -> dict:
+    """Return OS-appropriate subprocess.Popen kwargs for background core daemons."""
+    if IS_WINDOWS:
+        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200) | getattr(
+            subprocess, "CREATE_NO_WINDOW", 0x08000000
+        )
+        return {"creationflags": flags}
+    if raise_nofile:
+        return {"start_new_session": True, "preexec_fn": _raise_child_nofile_limit}
+    return {"start_new_session": True}
+
+
 # --- Paths & Constants ---
-XHM_DATA_DIR = os.path.expanduser("~/.local/share/xhm")
+if IS_WINDOWS:
+    _DEFAULT_DATA_DIR = os.path.join(
+        os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"),
+        "xhm",
+    )
+    _DEFAULT_RUNTIME_DIR = os.path.join(tempfile.gettempdir(), "xhm")
+    _DEFAULT_ENV_SCRIPT = os.path.join(_DEFAULT_DATA_DIR, "proxy_env.ps1")
+else:
+    _DEFAULT_DATA_DIR = os.path.expanduser("~/.local/share/xhm")
+    _DEFAULT_RUNTIME_DIR = "/tmp/xhm"
+    _DEFAULT_ENV_SCRIPT = os.path.join(_DEFAULT_DATA_DIR, "proxy_env.sh")
+
+XHM_DATA_DIR = _DEFAULT_DATA_DIR
 CUSTOM_CONFIGS_FILE = os.path.join(XHM_DATA_DIR, "custom_configs.json")
 SUBSCRIPTIONS_FILE = os.path.join(XHM_DATA_DIR, "subscriptions.json")
 TRAFFIC_DB_FILE = os.path.join(XHM_DATA_DIR, "traffic.db")
-ENV_SCRIPT_FILE = os.path.join(XHM_DATA_DIR, "proxy_env.sh")
+ENV_SCRIPT_FILE = _DEFAULT_ENV_SCRIPT
 SAVED_SYSTEM_PROXY_FILE = os.path.join(XHM_DATA_DIR, "saved_system_proxy.json")
 INSTALL_META_FILE = os.path.join(XHM_DATA_DIR, "install_meta.json")
 UPDATE_CACHE_FILE = os.path.join(XHM_DATA_DIR, "update_cache.json")
@@ -156,7 +216,7 @@ DEFAULT_DNS_HOSTS_PRESETS = [
     },
 ]
 
-RUNTIME_DIR = "/tmp/xhm"
+RUNTIME_DIR = _DEFAULT_RUNTIME_DIR
 STATE_FILE = os.path.join(RUNTIME_DIR, "state.json")
 RUN_CONFIG_FILE = os.path.join(RUNTIME_DIR, "run.json")
 XRAY_CONFIG_FILE = os.path.join(RUNTIME_DIR, "xray.json")
@@ -169,14 +229,49 @@ TUN_LOG_FILE = os.path.join(RUNTIME_DIR, "tun.log")
 TUN_HELPER_BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xhm_tun_helper.py")
 SSH_DIALER_BIN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "xhm_ssh_dialer.py")
 
-XRAY_BIN = (
-    shutil.which("xray")
-    or next((p for p in (os.path.expanduser("~/.local/bin/xray"), "/usr/local/bin/xray", "/usr/bin/xray", os.path.expanduser("~/xray/xray")) if os.path.exists(p)), "/usr/local/bin/xray")
-)
-SING_BOX_BIN = (
-    shutil.which("sing-box")
-    or next((p for p in (os.path.expanduser("~/.local/bin/sing-box"), "/usr/local/bin/sing-box", "/usr/bin/sing-box") if os.path.exists(p)), "")
-)
+_LIB_DIR = os.path.dirname(os.path.abspath(__file__))
+_REPO_BIN_DIR = os.path.abspath(os.path.join(_LIB_DIR, "..", "bin"))
+
+if IS_WINDOWS:
+    XRAY_BIN = (
+        shutil.which("xray")
+        or shutil.which("xray.exe")
+        or next(
+            (
+                p
+                for p in (
+                    os.path.join(_REPO_BIN_DIR, "xray.exe"),
+                    os.path.join(XHM_DATA_DIR, "bin", "xray.exe"),
+                )
+                if os.path.isfile(p)
+            ),
+            os.path.join(XHM_DATA_DIR, "bin", "xray.exe"),
+        )
+    )
+    SING_BOX_BIN = (
+        shutil.which("sing-box")
+        or shutil.which("sing-box.exe")
+        or next(
+            (
+                p
+                for p in (
+                    os.path.join(_REPO_BIN_DIR, "sing-box.exe"),
+                    os.path.join(XHM_DATA_DIR, "bin", "sing-box.exe"),
+                )
+                if os.path.isfile(p)
+            ),
+            "",
+        )
+    )
+else:
+    XRAY_BIN = (
+        shutil.which("xray")
+        or next((p for p in (os.path.expanduser("~/.local/bin/xray"), "/usr/local/bin/xray", "/usr/bin/xray", os.path.expanduser("~/xray/xray")) if os.path.exists(p)), "/usr/local/bin/xray")
+    )
+    SING_BOX_BIN = (
+        shutil.which("sing-box")
+        or next((p for p in (os.path.expanduser("~/.local/bin/sing-box"), "/usr/local/bin/sing-box", "/usr/bin/sing-box") if os.path.exists(p)), "")
+    )
 SINGBOX_CONFIG_FILE = os.path.join(RUNTIME_DIR, "singbox.json")
 DEFAULT_PROXY_PORT = 10850
 
@@ -202,6 +297,8 @@ os.makedirs(RUNTIME_DIR, exist_ok=True)
 # --- Helper Utilities ---
 def _raise_child_nofile_limit() -> None:
     """Raise RLIMIT_NOFILE in forked children (ssh -D opens one FD per SOCKS channel)."""
+    if resource is None or IS_WINDOWS:
+        return
     try:
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         want_soft = max(soft, CHILD_NOFILE_SOFT)
@@ -247,7 +344,23 @@ def format_speed(bps: float) -> str:
 
 
 def get_gnome_proxy_state(proxy_port: Optional[int] = None) -> bool:
-    """Check if GNOME system proxy is active (optionally scoped to XHM's own proxy ports)."""
+    """Check if OS system proxy is active (GNOME on Linux, WinINet HKCU on Windows)."""
+    if IS_WINDOWS:
+        try:
+            curr = get_current_gnome_proxy()
+            if curr.get("mode") != "manual":
+                return False
+            if proxy_port is None:
+                return True
+            own_ports = {str(int(proxy_port)), str(int(proxy_port) + 1)}
+            curr_ports = {
+                str(curr.get("http_port") or ""),
+                str(curr.get("https_port") or ""),
+                str(curr.get("socks_port") or ""),
+            }
+            return bool(curr_ports & own_ports)
+        except Exception:
+            return False
     try:
         res = subprocess.run(
             ["gsettings", "get", "org.gnome.system.proxy", "mode"],
@@ -297,7 +410,9 @@ STANDARD_IGNORE_HOSTS = "['localhost', '127.0.0.0/8', '::1', '10.0.0.0/8', '172.
 
 
 def get_current_gnome_proxy() -> dict:
-    """Read current GNOME proxy configuration."""
+    """Read current OS system proxy configuration (GNOME on Linux, Internet Settings on Windows)."""
+    if IS_WINDOWS:
+        return _get_win().get_current_windows_proxy()
     def get_val(schema: str, key: str) -> str:
         try:
             r = subprocess.run(["gsettings", "get", schema, key], capture_output=True, text=True, timeout=1)
@@ -316,7 +431,10 @@ def get_current_gnome_proxy() -> dict:
 
 
 def _write_proxy_env_script(enable: bool, socks_port: int, http_port: int):
-    """Write ~/.local/share/xhm/proxy_env.sh (bash/zsh/POSIX compatible) with standard no_proxy."""
+    """Write proxy_env.sh (Linux/macOS) or proxy_env.ps1 (Windows) with standard no_proxy."""
+    if IS_WINDOWS:
+        _get_win().write_windows_proxy_env_script(ENV_SCRIPT_FILE, enable, socks_port, http_port, STANDARD_NO_PROXY)
+        return
     ports_pattern = "|".join(
         f"*:{p}*" for p in sorted({10850, 10851, int(socks_port), int(http_port)})
     )
@@ -435,8 +553,22 @@ def _parse_positive_port(val) -> int:
 
 
 def set_gnome_proxy(enable: bool, port: int = DEFAULT_PROXY_PORT, http_port: Optional[int] = None):
-    """Enable or disable GNOME desktop system proxy with full standard bypasses and state restoration."""
+    """Enable or disable OS system proxy (GNOME on Linux, WinINet registry on Windows)."""
     h_port = http_port if http_port is not None else port
+    if IS_WINDOWS:
+        try:
+            _get_win().set_windows_proxy(
+                enable=enable,
+                socks_port=port,
+                http_port=h_port,
+                saved_proxy_file=SAVED_SYSTEM_PROXY_FILE,
+                verify_http_fn=verify_http_proxy_live,
+                is_port_in_use_fn=is_port_in_use,
+            )
+            _write_proxy_env_script(enable, port, h_port)
+        except Exception:
+            pass
+        return
     try:
         if enable:
             subprocess.run(["gsettings", "set", "org.gnome.system.proxy", "ignore-hosts", STANDARD_IGNORE_HOSTS], check=False)
@@ -529,6 +661,10 @@ def set_gnome_proxy(enable: bool, port: int = DEFAULT_PROXY_PORT, http_port: Opt
         pass
 
 
+get_system_proxy_state = get_gnome_proxy_state
+set_system_proxy = set_gnome_proxy
+
+
 _phys_iface_lock = threading.Lock()
 _cached_physical_ip: Optional[str] = None
 _cached_physical_iface: Optional[str] = None
@@ -538,6 +674,16 @@ _last_ip_check: float = 0.0
 def get_physical_interface() -> Tuple[Optional[str], Optional[str]]:
     """Find physical IP and network device name (e.g. ('192.168.1.111', 'wlo1')) to bypass tun0."""
     global _cached_physical_ip, _cached_physical_iface, _last_ip_check
+    if IS_WINDOWS:
+        with _phys_iface_lock:
+            now = time.time()
+            if _cached_physical_ip and (now - _last_ip_check < 30):
+                return _cached_physical_ip, None
+            ip_val = _get_win().get_windows_lan_ip()
+            if ip_val:
+                _cached_physical_ip = ip_val
+                _last_ip_check = now
+            return _cached_physical_ip, None
     with _phys_iface_lock:
         now = time.time()
         if _cached_physical_ip and _cached_physical_iface and (now - _last_ip_check < 30):
@@ -606,7 +752,7 @@ def _connect_direct_tcp(host: str, port: int, timeout: float = 2.2) -> socket.so
         try:
             sock = socket.socket(family, socktype, proto)
             sock.settimeout(timeout)
-            if iface:
+            if iface and not IS_WINDOWS:
                 try:
                     sock.setsockopt(socket.SOL_SOCKET, so_bindtodevice, iface.encode("utf-8") + b"\0")
                 except OSError:
@@ -689,11 +835,12 @@ def _ensure_user_writable_file(path: str) -> str:
         try:
             os.remove(path)
         except PermissionError:
-            target = f"{path}.{os.getuid()}"
+            target = f"{path}.{_uid_suffix()}"
     try:
         with open(target, "a", encoding="utf-8"):
             pass
-        os.chmod(target, 0o644)
+        if not IS_WINDOWS:
+            os.chmod(target, 0o644)
     except OSError:
         pass
     return target
@@ -701,6 +848,8 @@ def _ensure_user_writable_file(path: str) -> str:
 
 def _tun_dns_ready() -> bool:
     """Return True when systemd-resolved is already using the sing-box TUN DNS stub."""
+    if IS_WINDOWS:
+        return True
     if not shutil.which("resolvectl") or not _is_iface_up(TUN_IFACE):
         return False
     try:
@@ -723,6 +872,8 @@ def _configure_system_tun_dns() -> None:
     polkit rule from install.sh is present (packaging/polkit/50-xhm-resolved.rules).
     Timeouts stay short so a missing rule cannot hang the UI.
     """
+    if IS_WINDOWS:
+        return
     if not shutil.which("resolvectl") or not _is_iface_up(TUN_IFACE):
         return
     if _tun_dns_ready():
@@ -741,6 +892,8 @@ def _configure_system_tun_dns() -> None:
 
 def _wait_for_tun_dns(timeout: float = 3.0) -> bool:
     """Wait for TUN DNS, then apply a passwordless resolvectl configure if needed."""
+    if IS_WINDOWS:
+        return True
     deadline = time.time() + max(0.4, timeout)
     while time.time() < deadline:
         if _tun_dns_ready():
@@ -752,7 +905,7 @@ def _wait_for_tun_dns(timeout: float = 3.0) -> bool:
 
 def _revert_system_tun_dns() -> None:
     """Best-effort cache flush after TUN teardown (no polkit writes)."""
-    if not shutil.which("resolvectl"):
+    if IS_WINDOWS or not shutil.which("resolvectl"):
         return
     try:
         subprocess.run(["resolvectl", "flush-caches"], capture_output=True, text=True, timeout=2.5)
@@ -763,6 +916,8 @@ def _revert_system_tun_dns() -> None:
 def _is_pid_running(pid: int) -> bool:
     if not pid or pid <= 1:
         return False
+    if IS_WINDOWS:
+        return _get_win().is_windows_pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
@@ -781,7 +936,7 @@ def _is_pid_running(pid: int) -> bool:
 
 
 def _tun_pid_paths() -> List[str]:
-    return [TUN_PID_FILE, f"{TUN_PID_FILE}.{os.getuid()}"]
+    return [TUN_PID_FILE, f"{TUN_PID_FILE}.{_uid_suffix()}"]
 
 
 def _read_tun_pid_with_path() -> Tuple[Optional[int], Optional[str]]:
@@ -804,6 +959,8 @@ def _read_tun_pid() -> Optional[int]:
 
 
 def _is_iface_up(iface: str) -> bool:
+    if IS_WINDOWS:
+        return _get_win().is_windows_iface_up(iface)
     try:
         res = subprocess.run(
             ["ip", "link", "show", "dev", iface],
@@ -818,11 +975,13 @@ def _is_iface_up(iface: str) -> bool:
 
 def is_tun_supported() -> bool:
     """Return True if sing-box binary is available for built-in TUN Mode."""
-    return bool(SING_BOX_BIN and os.path.isfile(SING_BOX_BIN) and os.access(SING_BOX_BIN, os.X_OK))
+    return _is_executable(SING_BOX_BIN)
 
 
 def is_legacy_xray_tun_active() -> bool:
     """Return True if an external legacy xray-tun systemd service is active."""
+    if IS_WINDOWS:
+        return False
     try:
         res = subprocess.run(
             ["systemctl", "is-active", "xray-tun"],
@@ -842,6 +1001,8 @@ def is_tun_active() -> bool:
 
 def has_external_tun() -> Optional[str]:
     """Return conflicting external TUN/WireGuard interface name (excluding xhm-tun and legacy xray-tun)."""
+    if IS_WINDOWS:
+        return None
     try:
         res = subprocess.run(["ip", "link", "show"], capture_output=True, text=True, timeout=1)
         for line in res.stdout.splitlines():
@@ -889,7 +1050,7 @@ def verify_tun_live(timeout: float = 3.0) -> bool:
                         "--max-time",
                         str(timeout),
                         "-o",
-                        "/dev/null",
+                        os.devnull,
                         "-w",
                         "%{http_code}",
                         url,
@@ -964,6 +1125,8 @@ def _resolve_server_cidrs(host: str) -> List[str]:
 
 def _has_ipv6_enabled() -> bool:
     """Return True if kernel IPv6 stack is enabled and has an active IPv6 default route."""
+    if IS_WINDOWS:
+        return False
     try:
         with open("/proc/sys/net/ipv6/conf/all/disable_ipv6", "r", encoding="utf-8") as f:
             if f.read().strip() != "0":
@@ -1124,7 +1287,7 @@ def _run_privileged(cmd_args: List[str], timeout: int = 45) -> subprocess.Comple
 
 
 def _tun_managed_paths() -> List[str]:
-    return [TUN_MANAGED_FILE, f"{TUN_MANAGED_FILE}.{os.getuid()}"]
+    return [TUN_MANAGED_FILE, f"{TUN_MANAGED_FILE}.{_uid_suffix()}"]
 
 
 def _is_tun_managed() -> bool:
@@ -1141,8 +1304,17 @@ def _cleanup_tun_runtime_files():
 
 
 def _stop_xhm_tun() -> Tuple[bool, str]:
-    """Stop xhm-tun without password prompts when sing-box is user-owned (cap_net_admin)."""
+    """Stop xhm-tun cleanly on Linux or Windows."""
     pid, pid_path = _read_tun_pid_with_path()
+    if IS_WINDOWS:
+        if pid:
+            _get_win().kill_windows_pid_tree(pid)
+            for _ in range(40):
+                if not _is_pid_running(pid) and not _is_iface_up(TUN_IFACE):
+                    break
+                time.sleep(0.1)
+        _cleanup_tun_runtime_files()
+        return True, "Full System TUN Mode Disabled"
     need_privileged = False
     if pid:
         try:
@@ -1228,12 +1400,11 @@ def set_tun_mode_detailed(enable: bool, manager=None) -> Tuple[bool, str]:
             return False, f"TUN config error (ensure sing-box >= 1.12): {err_msg[:120]}"
 
         legacy_active = is_legacy_xray_tun_active()
-        has_caps = _singbox_has_tun_caps(SING_BOX_BIN)
-        if has_caps:
-            if legacy_active:
-                # Avoid pkexec stop of legacy service on every toggle; ask user once.
-                return False, "Stop legacy xray-tun service first: systemctl stop xray-tun"
-
+        if IS_WINDOWS:
+            if not _get_win().is_windows_admin():
+                return False, "TUN Mode on Windows requires Administrator privileges. Close XHM and run as Administrator."
+            if not _get_win().has_wintun_dll(SING_BOX_BIN):
+                return False, "wintun.dll not found beside sing-box.exe. Run install.ps1 or use the Windows Portable release."
             log_path = _ensure_user_writable_file(TUN_LOG_FILE)
             pid_path = _ensure_user_writable_file(TUN_PID_FILE)
             with open(log_path, "a", encoding="utf-8") as log_fp:
@@ -1242,53 +1413,78 @@ def set_tun_mode_detailed(enable: bool, manager=None) -> Tuple[bool, str]:
                     stdout=log_fp,
                     stderr=subprocess.STDOUT,
                     stdin=subprocess.DEVNULL,
-                    start_new_session=True,
-                    preexec_fn=_raise_child_nofile_limit,
+                    **_popen_bg_kwargs(raise_nofile=False),
                 )
             with open(pid_path, "w", encoding="utf-8") as f:
                 f.write(str(proc.pid))
-            # Keep canonical pid path in sync when a uid-sibling fallback was used.
-            if pid_path != TUN_PID_FILE:
-                try:
-                    with open(TUN_PID_FILE, "w", encoding="utf-8") as f:
-                        f.write(str(proc.pid))
-                except OSError:
-                    pass
-            for _ in range(40):
+            for _ in range(50):
                 if proc.poll() is not None:
                     _stop_xhm_tun()
                     return False, f"xhm-tun exited unexpectedly; check {log_path}"
                 if _is_iface_up(TUN_IFACE):
                     break
                 time.sleep(0.1)
-        elif os.path.exists(TUN_HELPER_BIN) and (os.geteuid() == 0 or shutil.which("pkexec") or shutil.which("sudo")):
-            cmd = [
-                sys.executable,
-                TUN_HELPER_BIN,
-                "start",
-                SING_BOX_BIN,
-                tun_cfg_path,
-                TUN_PID_FILE,
-                TUN_LOG_FILE,
-                "--iface",
-                TUN_IFACE,
-            ]
-            if legacy_active:
-                cmd.append("--stop-legacy")
-            res = _run_privileged(cmd, timeout=60)
-            if res.returncode != 0:
-                err = (res.stderr or res.stdout or "").strip()
-                hint = (
-                    "TUN privilege prompt failed or was cancelled. For passwordless TUN, run: "
-                    f"sudo setcap cap_net_admin,cap_net_bind_service=+ep {SING_BOX_BIN}"
-                )
-                return False, (f"{err} ({hint})" if err else hint)
         else:
-            return False, (
-                "Passwordless TUN Mode needs one-time setup: "
-                "sudo setcap cap_net_admin,cap_net_bind_service=+ep "
-                f"{SING_BOX_BIN}   (or re-run ./install.sh --grant-tun-cap)"
-            )
+            has_caps = _singbox_has_tun_caps(SING_BOX_BIN)
+            if has_caps:
+                if legacy_active:
+                    # Avoid pkexec stop of legacy service on every toggle; ask user once.
+                    return False, "Stop legacy xray-tun service first: systemctl stop xray-tun"
+
+                log_path = _ensure_user_writable_file(TUN_LOG_FILE)
+                pid_path = _ensure_user_writable_file(TUN_PID_FILE)
+                with open(log_path, "a", encoding="utf-8") as log_fp:
+                    proc = subprocess.Popen(
+                        [SING_BOX_BIN, "run", "-c", tun_cfg_path],
+                        stdout=log_fp,
+                        stderr=subprocess.STDOUT,
+                        stdin=subprocess.DEVNULL,
+                        **_popen_bg_kwargs(raise_nofile=True),
+                    )
+                with open(pid_path, "w", encoding="utf-8") as f:
+                    f.write(str(proc.pid))
+                # Keep canonical pid path in sync when a uid-sibling fallback was used.
+                if pid_path != TUN_PID_FILE:
+                    try:
+                        with open(TUN_PID_FILE, "w", encoding="utf-8") as f:
+                            f.write(str(proc.pid))
+                    except OSError:
+                        pass
+                for _ in range(40):
+                    if proc.poll() is not None:
+                        _stop_xhm_tun()
+                        return False, f"xhm-tun exited unexpectedly; check {log_path}"
+                    if _is_iface_up(TUN_IFACE):
+                        break
+                    time.sleep(0.1)
+            elif os.path.exists(TUN_HELPER_BIN) and (os.geteuid() == 0 or shutil.which("pkexec") or shutil.which("sudo")):
+                cmd = [
+                    sys.executable,
+                    TUN_HELPER_BIN,
+                    "start",
+                    SING_BOX_BIN,
+                    tun_cfg_path,
+                    TUN_PID_FILE,
+                    TUN_LOG_FILE,
+                    "--iface",
+                    TUN_IFACE,
+                ]
+                if legacy_active:
+                    cmd.append("--stop-legacy")
+                res = _run_privileged(cmd, timeout=60)
+                if res.returncode != 0:
+                    err = (res.stderr or res.stdout or "").strip()
+                    hint = (
+                        "TUN privilege prompt failed or was cancelled. For passwordless TUN, run: "
+                        f"sudo setcap cap_net_admin,cap_net_bind_service=+ep {SING_BOX_BIN}"
+                    )
+                    return False, (f"{err} ({hint})" if err else hint)
+            else:
+                return False, (
+                    "Passwordless TUN Mode needs one-time setup: "
+                    "sudo setcap cap_net_admin,cap_net_bind_service=+ep "
+                    f"{SING_BOX_BIN}   (or re-run ./install.sh --grant-tun-cap)"
+                )
 
         # sing-box itself publishes 172.19.0.2 to resolved — wait, don't resolvectl-write (polkit).
         _wait_for_tun_dns(timeout=4.0)
@@ -3107,13 +3303,29 @@ def resolve_chain_exit_node(chain_cfg: Optional[dict] = None, nodes: Optional[Li
     return None
 
 
+def _ssh_uses_singbox(node: Optional[dict]) -> bool:
+    """Return True when an SSH node should run directly via sing-box native ssh outbound (e.g. Windows)."""
+    if not isinstance(node, dict):
+        return False
+    raw = node.get("raw") if isinstance(node.get("raw"), dict) else node
+    cfg_type = str(raw.get("ssh_config_type") or node.get("ssh_config_type") or "")
+    sni = str(raw.get("sni") or node.get("sni") or "")
+    ssh_host = str(node.get("server") or raw.get("server") or "")
+    use_tls = cfg_type in ("SSH-TLS", "SSH-SSL") or (bool(sni) and sni != ssh_host)
+    if use_tls:
+        return False
+    ssh_pass = str(raw.get("password") or "")
+    need_native = IS_WINDOWS or (bool(ssh_pass) and not shutil.which("sshpass"))
+    return bool(need_native and _is_executable(SING_BOX_BIN))
+
+
 def _node_uses_singbox_core(node: Optional[dict]) -> bool:
     if not isinstance(node, dict):
         return False
     node_type = str(node.get("type") or (node.get("raw") or {}).get("type") or "").lower()
-    return node_type in ("hysteria2", "hy2", "tuic", "wireguard") or (
-        node_type != "ssh" and not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK))
-    )
+    if node_type == "ssh":
+        return _ssh_uses_singbox(node)
+    return node_type in ("hysteria2", "hy2", "tuic", "wireguard") or not _is_executable(XRAY_BIN)
 
 
 def check_chain_compatibility(primary_node: Optional[dict], exit_node: Optional[dict]) -> Tuple[bool, str]:
@@ -3408,7 +3620,7 @@ def _stop_ephemeral_proc(proc: Optional[subprocess.Popen]) -> None:
 
 def test_chain_exit_node(exit_node: dict, base_socks_port: int, timeout: float = 8.0) -> dict:
     """Test a single 2nd-hop Exit Node through the active primary SOCKS5 proxy."""
-    if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
+    if not _is_executable(XRAY_BIN):
         raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
     ports = _find_free_local_ports(1)
     cfg = _build_ephemeral_chain_probe_xray_config([exit_node], base_socks_port, ports)
@@ -3422,7 +3634,7 @@ def test_chain_exit_node(exit_node: dict, base_socks_port: int, timeout: float =
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
-            start_new_session=True,
+            **_popen_bg_kwargs(raise_nofile=False),
         )
         if not _wait_for_local_ports(ports, proc, timeout=4.0):
             return {
@@ -3454,7 +3666,7 @@ def scan_clean_exit_nodes(
     timeout: float = 7.0,
 ) -> dict:
     """Scan saved/subscription nodes through the active primary tunnel to find clean Google/Gemini exits."""
-    if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
+    if not _is_executable(XRAY_BIN):
         raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
     pool = candidates if candidates is not None else load_all_nodes()
     compatible: List[dict] = []
@@ -3494,7 +3706,7 @@ def scan_clean_exit_nodes(
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
             stdin=subprocess.DEVNULL,
-            start_new_session=True,
+            **_popen_bg_kwargs(raise_nofile=False),
         )
         if not _wait_for_local_ports(ports, proc, timeout=5.0):
             return {
@@ -4710,6 +4922,8 @@ class ProxyManager:
 
     def _is_pid_alive(self, pid: int) -> bool:
         """Check if PID is alive."""
+        if IS_WINDOWS:
+            return _get_win().is_windows_pid_alive(pid)
         try:
             os.kill(pid, 0)
             return True
@@ -4719,6 +4933,9 @@ class ProxyManager:
     def _kill_pid_or_pgid(self, pid: Optional[int]):
         """Terminate a managed process and its child process group cleanly."""
         if not pid or not self._is_pid_alive(pid):
+            return
+        if IS_WINDOWS:
+            _get_win().kill_windows_pid_tree(pid)
             return
         try:
             pgid = os.getpgid(pid)
@@ -5002,9 +5219,7 @@ class ProxyManager:
         ):
             return False, None, f"❌ Unsupported proxy protocol: {node_type or 'unknown'}"
 
-        use_singbox = node_type in ("hysteria2", "hy2", "tuic", "wireguard") or (
-            node_type != "ssh" and not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK))
-        )
+        use_singbox = _node_uses_singbox_core(node)
 
         active_hosts = get_active_dns_hosts_map()
         chain_cfg = load_proxy_chain_config()
@@ -5050,7 +5265,7 @@ class ProxyManager:
                 pending_chain_info["warning"] = chain_reason
                 self._append_log(f"Proxy Chain bypassed for {node.get('tag', 'node')}: {chain_reason}")
 
-        if node_type == "ssh":
+        if node_type == "ssh" and not use_singbox:
             ssh_host = node.get("server", "")
             ssh_pass = raw_node.get("password", "")
             cfg_type = raw_node.get("ssh_config_type") or node.get("ssh_config_type", "")
@@ -5062,7 +5277,7 @@ class ProxyManager:
             use_tls = cfg_type in ("SSH-TLS", "SSH-SSL") or (bool(sni) and sni != ssh_host)
             if use_tls and not os.path.exists(SSH_DIALER_BIN) and not shutil.which("openssl"):
                 return False, None, "❌ 'openssl' command not found for SSH-TLS wrapping."
-            if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
+            if not _is_executable(XRAY_BIN):
                 return False, None, f"❌ Xray binary not found at {XRAY_BIN}"
             internal_socks_port = self.proxy_port + 5
             xray_ob = {
@@ -5098,7 +5313,7 @@ class ProxyManager:
             return True, config_dict, ""
 
         if use_singbox:
-            if not (os.path.exists(SING_BOX_BIN) and os.access(SING_BOX_BIN, os.X_OK)):
+            if not _is_executable(SING_BOX_BIN):
                 return False, None, f"❌ sing-box binary not found at {SING_BOX_BIN}"
             singbox_cfg = build_singbox_run_config(
                 raw_node,
@@ -5126,7 +5341,7 @@ class ProxyManager:
             self._pending_chain_info = pending_chain_info
             return True, singbox_cfg, ""
 
-        if not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK)):
+        if not _is_executable(XRAY_BIN):
             return False, None, f"❌ Xray binary not found at {XRAY_BIN}"
         xray_ob = singbox_to_xray_outbound(raw_node)
         config_dict = build_xray_config(
@@ -5197,11 +5412,9 @@ class ProxyManager:
 
             node_type = (node.get("type") or "").lower()
             _, phys_iface = get_physical_interface()
-            use_singbox = node_type in ("hysteria2", "hy2", "tuic", "wireguard") or (
-                node_type != "ssh" and not (os.path.exists(XRAY_BIN) and os.access(XRAY_BIN, os.X_OK))
-            )
+            use_singbox = _node_uses_singbox_core(node)
 
-            if node_type == "ssh":
+            if node_type == "ssh" and not use_singbox:
                 ssh_host = node.get("server", "")
                 ssh_port = int(node.get("port", 22))
                 raw_node = node.get("raw") or node
@@ -5261,8 +5474,7 @@ class ProxyManager:
                         stderr=subprocess.STDOUT,
                         stdin=subprocess.DEVNULL,
                         env=popen_env,
-                        start_new_session=True,
-                        preexec_fn=_raise_child_nofile_limit,
+                        **_popen_bg_kwargs(raise_nofile=True),
                     )
 
                 aux_ready = False
@@ -5294,8 +5506,7 @@ class ProxyManager:
                         stdout=log_fp,
                         stderr=subprocess.STDOUT,
                         stdin=subprocess.DEVNULL,
-                        start_new_session=True,
-                        preexec_fn=_raise_child_nofile_limit,
+                        **_popen_bg_kwargs(raise_nofile=True),
                     )
                 self.core_name = "SSH + Xray"
 
@@ -5310,8 +5521,7 @@ class ProxyManager:
                             stdout=log_fp,
                             stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL,
-                            start_new_session=True,
-                            preexec_fn=_raise_child_nofile_limit,
+                            **_popen_bg_kwargs(raise_nofile=True),
                         )
                     self.core_name = "Sing-box"
                 except Exception as e:
@@ -5329,8 +5539,7 @@ class ProxyManager:
                             stdout=log_fp,
                             stderr=subprocess.STDOUT,
                             stdin=subprocess.DEVNULL,
-                            start_new_session=True,
-                            preexec_fn=_raise_child_nofile_limit,
+                            **_popen_bg_kwargs(raise_nofile=True),
                         )
                     self.core_name = "Xray"
                 except Exception as e:
@@ -5865,6 +6074,11 @@ def get_installed_meta() -> dict:
 
 def _build_update_command(meta: dict) -> str:
     """Return a clean copyable CLI command for updating XHM."""
+    if IS_WINDOWS:
+        if meta.get("has_git_repo") and meta.get("repo_dir"):
+            rdir = str(meta["repo_dir"]).replace('"', '`"')
+            return f'git -C "{rdir}" pull --ff-only; powershell -ExecutionPolicy Bypass -File "{rdir}\\install.ps1" -NoDeps'
+        return "irm https://raw.githubusercontent.com/Man30ur/xhm/main/install.ps1 | iex"
     if meta.get("has_git_repo") and meta.get("repo_dir"):
         q_dir = shlex.quote(meta["repo_dir"])
         return f"git -C {q_dir} pull --ff-only && {q_dir}/install.sh --no-deps --no-grant-tun-cap"
@@ -6204,23 +6418,43 @@ def apply_git_update(http_proxy_port: Optional[int] = None) -> dict:
             "update_command": _build_update_command(meta),
         }
 
-    install_sh = os.path.join(repo_dir, "install.sh")
-    if os.path.isfile(install_sh):
-        inst_res = subprocess.run(
-            ["bash", install_sh, "--no-deps", "--no-grant-tun-cap", "--user-only"],
-            capture_output=True,
-            text=True,
-            timeout=60,
-        )
-        if inst_res.returncode != 0:
-            err_msg = (inst_res.stderr or inst_res.stdout or "install.sh failed").strip()
-            return {
-                "success": False,
-                "updated": False,
-                "dirty": False,
-                "restart_required": False,
-                "message": f"Updated repo, but syncing installed files failed: {err_msg}",
-            }
+    if IS_WINDOWS:
+        install_ps1 = os.path.join(repo_dir, "install.ps1")
+        if os.path.isfile(install_ps1):
+            ps_bin = shutil.which("pwsh") or shutil.which("powershell") or "powershell"
+            inst_res = subprocess.run(
+                [ps_bin, "-ExecutionPolicy", "Bypass", "-File", install_ps1, "-NoDeps"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            if inst_res.returncode != 0:
+                err_msg = (inst_res.stderr or inst_res.stdout or "install.ps1 failed").strip()
+                return {
+                    "success": False,
+                    "updated": False,
+                    "dirty": False,
+                    "restart_required": False,
+                    "message": f"Updated repo, but syncing installed files failed: {err_msg}",
+                }
+    else:
+        install_sh = os.path.join(repo_dir, "install.sh")
+        if os.path.isfile(install_sh):
+            inst_res = subprocess.run(
+                ["bash", install_sh, "--no-deps", "--no-grant-tun-cap", "--user-only"],
+                capture_output=True,
+                text=True,
+                timeout=60,
+            )
+            if inst_res.returncode != 0:
+                err_msg = (inst_res.stderr or inst_res.stdout or "install.sh failed").strip()
+                return {
+                    "success": False,
+                    "updated": False,
+                    "dirty": False,
+                    "restart_required": False,
+                    "message": f"Updated repo, but syncing installed files failed: {err_msg}",
+                }
 
     new_meta = get_installed_meta()
     new_commit = new_meta.get("commit") or new_meta.get("local_head") or ""

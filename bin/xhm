@@ -5,7 +5,10 @@ Interactive terminal interface and CLI to switch, toggle, and monitor proxy conf
 """
 
 import argparse
-import curses
+try:
+    import curses
+except ImportError:  # Windows stdlib omits curses unless windows-curses is installed
+    curses = None
 import os
 import re
 import signal
@@ -17,8 +20,9 @@ import unicodedata
 # --- Core Proxy Manager (Delegated to XHM Core Engine) ---
 _LOCAL_REPO_LIB = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "lib"))
 _USER_LIB = os.path.expanduser("~/.local/lib")
-for _lib_dir in (_LOCAL_REPO_LIB, _USER_LIB):
-    if os.path.isdir(_lib_dir) and _lib_dir not in sys.path:
+_WIN_LIB = os.path.join(os.environ.get("LOCALAPPDATA") or "", "xhm", "lib")
+for _lib_dir in (_LOCAL_REPO_LIB, _USER_LIB, _WIN_LIB):
+    if _lib_dir and os.path.isdir(_lib_dir) and _lib_dir not in sys.path:
         sys.path.append(_lib_dir)
 
 import xhm_core
@@ -533,9 +537,18 @@ def handle_cli_args(args, manager: ProxyManager):
             sys.exit(1)
 
     elif cmd in ("gui", "web"):
+        repo_gui_py = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "xhm-gui.py"))
+        win_gui_py = os.path.join(xhm_core.XHM_DATA_DIR, "bin", "xhm-gui.py")
+        gui_py = repo_gui_py if os.path.isfile(repo_gui_py) else (win_gui_py if os.path.isfile(win_gui_py) else "")
         gui_bin = os.path.expanduser("~/.local/bin/xhm-gui")
-        if os.path.exists(gui_bin) and os.access(gui_bin, os.X_OK):
-            subprocess.Popen([gui_bin], start_new_session=True)
+        if xhm_core.IS_WINDOWS and gui_py:
+            subprocess.Popen([sys.executable, gui_py], **xhm_core._popen_bg_kwargs(raise_nofile=False))
+            print("Launched XHM GUI.")
+        elif (not xhm_core.IS_WINDOWS) and os.path.exists(gui_bin) and os.access(gui_bin, os.X_OK):
+            subprocess.Popen([gui_bin], **xhm_core._popen_bg_kwargs(raise_nofile=False))
+            print("Launched XHM GUI.")
+        elif gui_py:
+            subprocess.Popen([sys.executable, gui_py], **xhm_core._popen_bg_kwargs(raise_nofile=False))
             print("Launched XHM GUI.")
         else:
             import webbrowser
@@ -711,7 +724,21 @@ def main():
         sys.exit(0)
 
     signal.signal(signal.SIGINT, sig_handler)
-    signal.signal(signal.SIGTERM, sig_handler)
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, sig_handler)
+
+    if curses is None:
+        print("\n[!] Interactive TUI requires 'curses' (not built into Windows Python).")
+        print("    Use XHM desktop GUI or CLI commands:")
+        print("      xhm gui              -> Open XHM Desktop GUI")
+        print("      xhm status           -> Check connection & traffic")
+        print("      xhm list             -> List servers")
+        print("      xhm on <server>      -> Connect to server")
+        print("      xhm off              -> Disconnect")
+        print("      xhm tun on | off     -> Toggle TUN Mode (Admin on Windows)")
+        print("      xhm chain status     -> Multi-Hop Proxy Chain")
+        print("    (Optional TUI on Windows: pip install windows-curses)\n")
+        sys.exit(0)
 
     try:
         curses.wrapper(lambda stdscr: draw_ui(stdscr, manager))

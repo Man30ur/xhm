@@ -250,6 +250,9 @@ fi
 
 # 2. Copy Core Libraries
 cp "$SCRIPT_DIR/lib/xhm_core.py" "$HOME/.local/lib/xhm_core.py"
+if [ -f "$SCRIPT_DIR/lib/xhm_win.py" ]; then
+    cp "$SCRIPT_DIR/lib/xhm_win.py" "$HOME/.local/lib/xhm_win.py"
+fi
 if [ -f "$SCRIPT_DIR/lib/xhm_ssh_dialer.py" ]; then
     cp "$SCRIPT_DIR/lib/xhm_ssh_dialer.py" "$HOME/.local/lib/xhm_ssh_dialer.py"
     chmod +x "$HOME/.local/lib/xhm_ssh_dialer.py"
@@ -268,6 +271,10 @@ fi
 # 4. Copy Binaries & Permissions
 cp "$SCRIPT_DIR/bin/xhm" "$HOME/.local/bin/xray-menu"
 cp "$SCRIPT_DIR/bin/xhm-gui" "$HOME/.local/bin/xhm-gui"
+if [ -f "$SCRIPT_DIR/bin/xhm-gui.py" ]; then
+    cp "$SCRIPT_DIR/bin/xhm-gui.py" "$HOME/.local/bin/xhm-gui.py"
+    chmod +x "$HOME/.local/bin/xhm-gui.py"
+fi
 ln -sf "$HOME/.local/bin/xray-menu" "$HOME/.local/bin/xhm"
 chmod +x "$HOME/.local/bin/xray-menu" "$HOME/.local/bin/xhm" "$HOME/.local/bin/xhm-gui"
 

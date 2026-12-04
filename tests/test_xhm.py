@@ -10,7 +10,10 @@ import argparse
 import atexit
 import base64
 import contextlib
-import curses
+try:
+    import curses
+except ImportError:
+    curses = None
 import http.client
 import importlib.machinery
 import importlib.util
@@ -931,6 +934,7 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
 
 
 class TestEnvGnomeAndTrafficTracker(_IsolatedXhmTestCase):
+    @unittest.skipIf(os.name == "nt", "POSIX shell proxy_env.sh test")
     def test_proxy_env_script_dynamic_ports_and_shell_syntax(self):
         xhm_core._write_proxy_env_script(True, 31234, 31235)
         with open(xhm_core.ENV_SCRIPT_FILE, "r", encoding="utf-8") as f:
@@ -964,6 +968,7 @@ class TestEnvGnomeAndTrafficTracker(_IsolatedXhmTestCase):
                 run_sh = subprocess.run([shell_bin, "-c", cmd], capture_output=True, text=True)
                 self.assertEqual(run_sh.returncode, 0, f"{shell_bin} runtime clear failed: {run_sh.stderr}")
 
+    @unittest.skipIf(os.name == "nt", "POSIX gsettings test")
     def test_set_gnome_proxy_restores_socks_only_and_handles_port_zero(self):
         prev_socks_only = {
             "mode": "manual",
@@ -994,6 +999,7 @@ class TestEnvGnomeAndTrafficTracker(_IsolatedXhmTestCase):
         self.assertTrue(any(c[-2:] == ["port", "1080"] for c in calls))
         self.assertFalse(os.path.exists(xhm_core.SAVED_SYSTEM_PROXY_FILE))
 
+    @unittest.skipIf(os.name == "nt", "POSIX gsettings test")
     def test_get_gnome_proxy_state_scoped_to_xhm_ports(self):
         ext_proxy = {
             "mode": "manual",
@@ -1655,7 +1661,7 @@ class TestWebServerApi(_IsolatedXhmTestCase):
             self.assertTrue(d2["success"])
             self.assertFalse(d2["tun_armed"])
 
-        alt_tun = f"{xhm_core.TUN_LOG_FILE}.{os.getuid()}"
+        alt_tun = f"{xhm_core.TUN_LOG_FILE}.{xhm_core._uid_suffix()}"
         with open(xhm_core.TUN_LOG_FILE, "w", encoding="utf-8") as f:
             f.write("root log\n")
         with open(alt_tun, "w", encoding="utf-8") as f:
@@ -1945,6 +1951,7 @@ class TestCliAndTuiHelpers(_IsolatedXhmTestCase):
         self.assertEqual(cli_mod.safe_clip("تست-سریع", 4), "تست-")
         self.assertEqual(cli_mod._sanitize_term_msg("🟢 Connected\ufe0f  to  Iran "), "Connected to Iran")
 
+    @unittest.skipIf(curses is None, "curses not available on Windows")
     def test_key_matching_supports_unicode_and_ints(self):
         self.assertTrue(cli_mod._key_is("q", ord("q"), "Q"))
         self.assertTrue(cli_mod._key_is(ord("q"), "q"))
@@ -1983,6 +1990,7 @@ class TestCliAndTuiHelpers(_IsolatedXhmTestCase):
         for bad_glyph in ("🟢", "🔴", "⚡", "❌"):
             self.assertNotIn(bad_glyph, out)
 
+    @unittest.skipIf(curses is None, "curses not available on Windows")
     def test_tui_unicode_filter_and_escape_clears_before_exit(self):
         xhm_core.CustomConfigStore.add_node_from_link(
             "vless://11111111-1111-1111-1111-111111111111@srv.example.com:443?security=none#Germany1"
@@ -2364,6 +2372,7 @@ class TestGitUpdateAndInstaller(_IsolatedXhmTestCase):
         self.assertIn("[OK]", out_fo.getvalue())
         fake_mgr.failover_chain_exit.assert_called_once()
 
+    @unittest.skipIf(os.name == "nt", "POSIX bash install.sh test")
     def test_install_script_syntax_and_isolated_home_install_and_bootstrap(self):
         install_sh = os.path.join(REPO_ROOT, "install.sh")
         syn = subprocess.run(["bash", "-n", install_sh], capture_output=True, text=True)
@@ -2423,6 +2432,152 @@ class TestGitUpdateAndInstaller(_IsolatedXhmTestCase):
             meta2 = json.load(f)
         self.assertTrue(meta2["bootstrap_mode"])
         self.assertEqual(meta2["repo_dir"], os.path.realpath(boot_repo_dest))
+
+
+class TestWindowsCrossPlatformSupport(_IsolatedXhmTestCase):
+    def test_windows_proxy_parser_and_registry_restore_cycle(self):
+        import xhm_win
+
+        parsed_single = xhm_win.parse_windows_proxy_server("127.0.0.1:10851")
+        self.assertEqual(parsed_single["http_host"], "127.0.0.1")
+        self.assertEqual(parsed_single["http_port"], "10851")
+        self.assertEqual(parsed_single["https_port"], "10851")
+
+        parsed_multi = xhm_win.parse_windows_proxy_server(
+            "http=127.0.0.1:8080;https=127.0.0.1:8443;socks=127.0.0.1:1080"
+        )
+        self.assertEqual(parsed_multi["http_port"], "8080")
+        self.assertEqual(parsed_multi["https_port"], "8443")
+        self.assertEqual(parsed_multi["socks_port"], "1080")
+
+        store = {
+            "ProxyEnable": 1,
+            "ProxyServer": "10.0.0.2:8080",
+            "ProxyOverride": "localhost;<local>",
+        }
+
+        class _FakeKey:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+
+        class _FakeWinReg:
+            HKEY_CURRENT_USER = object()
+            KEY_READ = 1
+            REG_DWORD = 4
+            REG_SZ = 1
+
+            @staticmethod
+            def OpenKey(*args, **kwargs): return _FakeKey()
+
+            @staticmethod
+            def CreateKey(*args, **kwargs): return _FakeKey()
+
+            @staticmethod
+            def QueryValueEx(_key, name):
+                if name not in store:
+                    raise FileNotFoundError(name)
+                return store[name], 1
+
+            @staticmethod
+            def SetValueEx(_key, name, _res, _typ, value):
+                store[name] = value
+
+        fake_ctypes = types.SimpleNamespace(
+            windll=types.SimpleNamespace(
+                wininet=types.SimpleNamespace(InternetSetOptionW=mock.MagicMock())
+            )
+        )
+        saved_file = os.path.join(self._tmpdir.name, "saved_win_proxy.json")
+
+        cur = xhm_win.get_current_windows_proxy(winreg_mod=_FakeWinReg)
+        self.assertEqual(cur["mode"], "manual")
+        self.assertEqual(cur["http_port"], "8080")
+
+        ok_on = xhm_win.set_windows_proxy(
+            True,
+            socks_port=39850,
+            http_port=39851,
+            saved_proxy_file=saved_file,
+            verify_http_fn=lambda p, _t=2.0: int(p) == 8080,
+            winreg_mod=_FakeWinReg,
+            ctypes_mod=fake_ctypes,
+        )
+        self.assertTrue(ok_on)
+        self.assertEqual(store["ProxyEnable"], 1)
+        self.assertEqual(store["ProxyServer"], "127.0.0.1:39851")
+        self.assertTrue(os.path.isfile(saved_file))
+        self.assertEqual(fake_ctypes.windll.wininet.InternetSetOptionW.call_count, 2)
+
+        ok_off = xhm_win.set_windows_proxy(
+            False,
+            socks_port=39850,
+            http_port=39851,
+            saved_proxy_file=saved_file,
+            verify_http_fn=lambda p, _t=2.0: int(p) == 8080,
+            winreg_mod=_FakeWinReg,
+            ctypes_mod=fake_ctypes,
+        )
+        self.assertTrue(ok_off)
+        self.assertEqual(store["ProxyEnable"], 1)
+        self.assertEqual(store["ProxyServer"], "10.0.0.2:8080")
+        self.assertFalse(os.path.exists(saved_file))
+
+    def test_windows_core_helpers_ssh_singbox_and_packaging_assets(self):
+        import py_compile
+        import xhm_win
+
+        ps1_path = os.path.join(self._tmpdir.name, "proxy_env.ps1")
+        xhm_win.write_windows_proxy_env_script(ps1_path, True, 31234, 31235, "localhost")
+        with open(ps1_path, "r", encoding="utf-8") as f:
+            ps1_on = f.read()
+        self.assertIn("$env:HTTP_PROXY", ps1_on)
+        self.assertIn("31235", ps1_on)
+        self.assertIn("31234", ps1_on)
+
+        ssh_node = {
+            "tag": "WinSSH",
+            "type": "ssh",
+            "server": "1.2.3.4",
+            "port": 22,
+            "raw": {"type": "ssh", "tag": "WinSSH", "server": "1.2.3.4", "server_port": 22, "user": "u", "password": "p"},
+        }
+        with (
+            mock.patch.object(xhm_core, "IS_WINDOWS", True),
+            mock.patch.object(xhm_core, "SING_BOX_BIN", shutil.which("sing-box") or "/usr/local/bin/sing-box"),
+            mock.patch.object(xhm_core, "_is_executable", return_value=True),
+        ):
+            self.assertEqual(xhm_core._uid_suffix(), "win")
+            kw = xhm_core._popen_bg_kwargs()
+            self.assertIn("creationflags", kw)
+            self.assertTrue(xhm_core._ssh_uses_singbox(ssh_node))
+            self.assertTrue(xhm_core._node_uses_singbox_core(ssh_node))
+            self.assertIn("install.ps1", xhm_core._build_update_command({"has_git_repo": False}))
+
+        fake_win = mock.MagicMock()
+        fake_win.is_windows_admin.return_value = False
+        with (
+            mock.patch.object(xhm_core, "IS_WINDOWS", True),
+            mock.patch.object(xhm_core, "_get_win", return_value=fake_win),
+            mock.patch.object(xhm_core, "is_tun_supported", return_value=True),
+            mock.patch.object(xhm_core, "_find_active_proxy_context", return_value=(10850, {"tag": "n1", "server": "1.2.3.4", "type": "vless"})),
+            mock.patch.object(xhm_core, "verify_http_proxy_live", return_value=True),
+            mock.patch.object(xhm_core, "is_tun_active", return_value=False),
+            mock.patch.object(xhm_core.subprocess, "run", return_value=subprocess.CompletedProcess(["sing-box"], 0, "", "")),
+        ):
+            ok_tun, msg_tun = xhm_core.set_tun_mode_detailed(True)
+            self.assertFalse(ok_tun)
+            self.assertIn("Administrator", msg_tun)
+
+        # Verify Python launcher compiles cleanly and cross-platform distribution files exist
+        py_compile.compile(os.path.join(REPO_ROOT, "lib", "xhm_win.py"), doraise=True)
+        py_compile.compile(os.path.join(REPO_ROOT, "bin", "xhm-gui.py"), doraise=True)
+        for rel in (
+            "install.ps1",
+            os.path.join("packaging", "windows", "build-portable.ps1"),
+            os.path.join(".github", "workflows", "ci.yml"),
+            os.path.join(".github", "workflows", "release.yml"),
+        ):
+            self.assertTrue(os.path.isfile(os.path.join(REPO_ROOT, rel)), msg=f"Missing {rel}")
 
 
 if __name__ == "__main__":
