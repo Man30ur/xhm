@@ -1234,6 +1234,29 @@ class TestConfigBuildersAndCoreSchemas(_IsolatedXhmTestCase):
             self.assertTrue(probe_res["reachable"])
             self.assertEqual(probe_res["dial_used"], "direct")
 
+    def test_scan_clean_exit_nodes_scope_filtering(self):
+        primary = _wrap_node("ssh://user:pass@1.2.3.4:22#PrimarySSH")
+        mine_node = _wrap_node("vless://11111111-1111-1111-1111-111111111111@my.example.com:443?security=tls&sni=my.example.com#MyExit")
+        mine_node["profile"] = "Custom"
+        comm_node = _wrap_node("vless://22222222-2222-2222-2222-222222222222@pub.example.com:443?security=tls&sni=pub.example.com#PubExit")
+        comm_node["profile"] = "Community: VLESS (Filtered)"
+
+        with (
+            mock.patch.object(xhm_core, "_is_executable", return_value=True),
+            mock.patch.object(xhm_core, "load_all_nodes", return_value=[comm_node]),
+        ):
+            res_mine = xhm_core.scan_clean_exit_nodes(primary, 39884, scope="mine")
+            self.assertEqual(res_mine["tested"], 0)
+            self.assertIn("My Servers", res_mine["message"])
+
+        with (
+            mock.patch.object(xhm_core, "_is_executable", return_value=True),
+            mock.patch.object(xhm_core, "load_all_nodes", return_value=[mine_node]),
+        ):
+            res_comm = xhm_core.scan_clean_exit_nodes(primary, 39884, scope="community")
+            self.assertEqual(res_comm["tested"], 0)
+            self.assertIn("Community Free", res_comm["message"])
+
     def test_parse_google_country_and_clean_region_detection(self):
         iran_html = '<p><a>Country version:</a> Iran</p>'
         de_html = '<p><a role="button">Country version:</a> Germany</p>'
@@ -2219,11 +2242,12 @@ class TestWebServerApi(_IsolatedXhmTestCase):
             mock_test.assert_called_once()
 
         with mock.patch.object(xhm_core, "scan_clean_exit_nodes", return_value={"tested": 1, "clean_count": 1, "results": [fake_probe]}) as mock_scan:
-            s_code, _, s_body = self._request("POST", "/api/proxy-chain/scan", body={"max_candidates": 8})
+            s_code, _, s_body = self._request("POST", "/api/proxy-chain/scan", body={"max_candidates": 8, "scope": "mine"})
             self.assertEqual(s_code, 200)
             s_json = json.loads(s_body.decode("utf-8"))
             self.assertEqual(s_json["clean_count"], 1)
             mock_scan.assert_called_once()
+            self.assertEqual(mock_scan.call_args.kwargs.get("scope"), "mine")
 
     def test_api_community_subscriptions_and_chain_failover(self):
         g_code, _, g_body = self._request("GET", "/api/community-subscriptions")
@@ -2489,6 +2513,12 @@ class TestWebUiAssets(unittest.TestCase):
         self.assertIn('id="btnOpenProxyChain"', html)
         self.assertIn('id="chkProxyChainFailover"', html)
         self.assertIn('id="btnChainDialAuto"', html)
+        self.assertIn('id="chainExitPickerList"', html)
+        self.assertIn('id="chainExitSearchInput"', html)
+        self.assertIn('id="btnChainScopeMine"', html)
+        self.assertIn('id="btnChainScopeCommunity"', html)
+        self.assertIn('id="proxyChainAdvancedDetails"', html)
+        self.assertIn('id="chainHeroExit"', html)
         self.assertIn("setProxyChainDial", html)
         self.assertIn("exit_dial", html)
         self.assertIn('id="communitySubsList"', html)

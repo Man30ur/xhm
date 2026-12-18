@@ -680,6 +680,9 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 max_cand = max(1, min(int(req_data.get("max_candidates", 16) or 16), 30))
             except (TypeError, ValueError):
                 max_cand = 16
+            scope = str(req_data.get("scope") or "all").strip().lower()
+            if scope not in ("mine", "community", "all"):
+                scope = "all"
             with manager_lock:
                 if not manager.connected:
                     self.send_json({"success": False, "error": "Connect to a primary server first to scan exit nodes."}, status=400)
@@ -687,7 +690,7 @@ class XhmApiHandler(BaseHTTPRequestHandler):
                 active_node = dict(manager.active_node) if manager.active_node else None
                 base_port = int(manager.proxy_port)
             try:
-                scan_res = xhm_core.scan_clean_exit_nodes(active_node, base_port, max_candidates=max_cand)
+                scan_res = xhm_core.scan_clean_exit_nodes(active_node, base_port, max_candidates=max_cand, scope=scope)
                 self.send_json({"success": True, **scan_res})
             except Exception as e:
                 self.send_json({"success": False, "error": str(e)}, status=500)

@@ -4389,12 +4389,21 @@ def scan_clean_exit_nodes(
     candidates: Optional[List[dict]] = None,
     max_candidates: int = 16,
     timeout: float = 7.0,
+    scope: str = "all",
 ) -> dict:
     """Scan saved/subscription nodes through the active primary tunnel to find clean Google/Gemini exits."""
     if not _is_executable(XRAY_BIN):
         raise RuntimeError(f"Xray binary not found at {XRAY_BIN}")
     explicit_candidates = candidates is not None
+    scope_norm = str(scope or "all").strip().lower()
+    if scope_norm not in ("mine", "community", "all"):
+        scope_norm = "all"
     pool = candidates if explicit_candidates else load_all_nodes()
+    if not explicit_candidates:
+        if scope_norm == "mine":
+            pool = [n for n in pool if not is_community_node(n)]
+        elif scope_norm == "community":
+            pool = [n for n in pool if is_community_node(n)]
     compatible: List[dict] = []
     for node in pool:
         if not isinstance(node, dict):
@@ -4407,11 +4416,16 @@ def scan_clean_exit_nodes(
         compatible.append(node)
 
     if not compatible:
+        scope_hint = (
+            "My Servers"
+            if scope_norm == "mine"
+            else ("Community Free lists" if scope_norm == "community" else "your node list")
+        )
         return {
             "tested": 0,
             "clean_count": 0,
             "results": [],
-            "message": "No compatible TCP exit nodes (VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP) found in your node list.",
+            "message": f"No compatible TCP exit nodes (VLESS, VMess, Trojan, Shadowsocks, SOCKS, HTTP) found in {scope_hint}.",
         }
 
     limit = max(1, min(int(max_candidates), 24))
